@@ -1,4 +1,14 @@
-import { IsString, IsUUID, IsOptional, IsInt, Min, Max, IsDateString, IsEnum, MaxLength } from 'class-validator';
+import {
+  IsString,
+  IsUUID,
+  IsOptional,
+  IsInt,
+  Min,
+  Max,
+  IsDateString,
+  IsEnum,
+  MaxLength,
+} from 'class-validator';
 import { TaskStatus } from '@prisma/client';
 import {
   TASK_DESCRIPTION_MAX_LENGTH,

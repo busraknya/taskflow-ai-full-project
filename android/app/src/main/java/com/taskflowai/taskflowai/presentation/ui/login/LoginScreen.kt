@@ -43,6 +43,7 @@ import com.taskflowai.taskflowai.presentation.ui.components.Banner
 import com.taskflowai.taskflowai.presentation.ui.components.FormField
 import com.taskflowai.taskflowai.presentation.ui.components.GhostButton
 import com.taskflowai.taskflowai.presentation.ui.components.PrimaryButton
+import com.taskflowai.taskflowai.presentation.ui.components.Tone
 import com.taskflowai.taskflowai.presentation.ui.components.cardSurface
 import com.taskflowai.taskflowai.presentation.ui.theme.Taskflow
 import com.taskflowai.taskflowai.sync.SyncScheduler
@@ -55,6 +56,7 @@ fun LoginScreen(
     onLoginSuccess: (String) -> Unit,
 ) {
     var registering by rememberSaveable { mutableStateOf(false) }
+    var resetting by rememberSaveable { mutableStateOf(false) }
     var fullName by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -72,7 +74,11 @@ fun LoginScreen(
         onLoginSuccess(token)
     }
     val submit = {
-        if (registering) viewModel.register(fullName, email, password, onSession) else viewModel.login(email, password, onSession)
+        when {
+            resetting -> viewModel.requestPasswordReset(email)
+            registering -> viewModel.register(fullName, email, password, onSession)
+            else -> viewModel.login(email, password, onSession)
+        }
     }
 
     Box(
@@ -100,39 +106,63 @@ fun LoginScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (registering) "Create your account" else "Sign in", style = MaterialTheme.typography.titleLarge, color = c.fg)
                     Text(
-                        if (registering) "You can join a workspace right after." else "Welcome back. Sign in to your workspaces.",
+                        when {
+                            resetting -> "Reset your password"
+                            registering -> "Create your account"
+                            else -> "Sign in"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = c.fg,
+                    )
+                    Text(
+                        when {
+                            resetting -> "We will email you a link to choose a new password."
+                            registering -> "You can join a workspace right after."
+                            else -> "Welcome back. Sign in to your workspaces."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = c.fgMuted,
                     )
                 }
                 Banner((state as? LoginState.Error)?.message)
-                if (registering) {
+                Banner((state as? LoginState.ResetRequested)?.message, Tone.Success)
+                if (registering && !resetting) {
                     FormField("Full name", fullName, { fullName = it }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
                 }
                 FormField(
                     "Email", email, { email = it },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                 )
-                FormField(
+                if (!resetting) FormField(
                     "Password", password, { password = it },
                     hint = if (registering) "At least 8 characters, including a number." else null,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 )
+                if (!registering && !resetting) {
+                    GhostButton("Forgot password?", onClick = {
+                        resetting = true
+                        viewModel.clearError()
+                    }, modifier = Modifier.align(Alignment.End))
+                }
                 PrimaryButton(
-                    text = if (registering) "Create account" else "Sign in",
+                    text = when {
+                        resetting -> "Send reset link"
+                        registering -> "Create account"
+                        else -> "Sign in"
+                    },
                     onClick = submit,
                     loading = state is LoginState.Loading,
-                    enabled = email.isNotBlank() && password.isNotBlank() && (!registering || fullName.isNotBlank()),
+                    enabled = email.isNotBlank() && (resetting || password.isNotBlank()) && (!registering || fullName.isNotBlank()),
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (registering) "Already have an account?" else "New to TaskFlow?", style = MaterialTheme.typography.bodyMedium, color = c.fgMuted)
-                GhostButton(if (registering) "Sign in" else "Create an account", onClick = {
-                    registering = !registering
+                Text(if (registering || resetting) "Already have an account?" else "New to TaskFlow?", style = MaterialTheme.typography.bodyMedium, color = c.fgMuted)
+                GhostButton(if (registering || resetting) "Sign in" else "Create an account", onClick = {
+                    registering = !registering && !resetting
+                    resetting = false
                     viewModel.clearError()
                 })
             }

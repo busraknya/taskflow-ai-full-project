@@ -20,13 +20,25 @@ export class UsersService {
     return user;
   }
 
+  async updateProfile(userId: string, fullName: string) {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { fullName: fullName.trim() },
+      select: { id: true, email: true, fullName: true, avatarUrl: true },
+    });
+  }
+
   async getPreferences(userId: string) {
     return this.prisma.notificationPreference.findMany({
       where: { userId },
     });
   }
 
-  async updatePreference(userId: string, category: string, emailEnabled: boolean) {
+  async updatePreference(
+    userId: string,
+    category: string,
+    emailEnabled: boolean,
+  ) {
     return this.prisma.notificationPreference.upsert({
       where: {
         userId_category: {
@@ -54,7 +66,10 @@ export class UsersService {
       throw new UnauthorizedException('User not found.');
     }
 
-    const isMatch = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    const isMatch = await bcrypt.compare(
+      dto.currentPassword,
+      user.passwordHash,
+    );
     if (!isMatch) {
       throw new UnauthorizedException({
         code: 'INVALID_CURRENT_PASSWORD',

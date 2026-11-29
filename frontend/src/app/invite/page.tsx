@@ -89,7 +89,12 @@ export default function InvitePage() {
       if (code === 'INVITATION_USED' || code === 'INVITATION_EXPIRED' || code === 'INVITATION_NOT_FOUND') {
         clearPendingInvitation();
       }
-      setError(INVITATION_ERRORS[code] ?? 'The invitation could not be accepted.');
+      // The API names the invited address when another account tries to accept.
+      const apiMessage = (err as ErrorBody).response?.data?.message;
+      setError(
+        INVITATION_ERRORS[code] ??
+          (code === 'INVITATION_EMAIL_MISMATCH' && apiMessage ? apiMessage : 'The invitation could not be accepted.'),
+      );
     } finally {
       setAccepting(false);
     }

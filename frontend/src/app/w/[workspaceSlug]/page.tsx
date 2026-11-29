@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FolderPlus, Plus, Sparkles } from 'lucide-react';
+import { FolderPlus, Plus, Search, Settings2, Sparkles, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { getErrorMessage, type ApiErrorBody } from '@/lib/errors';
-import { STATUS_LABEL, TASK_STATUSES, type TaskStatus } from '@/lib/labels';
+import { PRIORITY_LABEL, STATUS_LABEL, TASK_STATUSES, type TaskStatus } from '@/lib/labels';
 import type { RiskModelStatus } from '@/lib/risk';
 import type { BoardTask, ColumnPage, Member, Project } from '@/lib/tasks';
 import { useWorkspace } from '@/lib/workspace';
@@ -14,11 +14,12 @@ import { KanbanColumn } from '@/components/kanban/KanbanColumn';
 import { TaskModal, type NewTask } from '@/components/kanban/TaskModal';
 import { TaskDetailModal } from '@/components/kanban/TaskDetailModal';
 import { CreateProjectModal } from '@/components/projects/CreateProjectModal';
+import { ProjectSettingsModal } from '@/components/projects/ProjectSettingsModal';
 import { RiskModelModal } from '@/components/workspaces/RiskModelModal';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Select } from '@/components/ui/Field';
+import { Input, Select } from '@/components/ui/Field';
 import { useFeedback } from '@/components/ui/Feedback';
 import { PageLoader } from '@/components/ui/Spinner';
 
@@ -26,12 +27,35 @@ type Board = Record<TaskStatus, ColumnPage>;
 const EMPTY_PAGE: ColumnPage = { items: [], nextCursor: null };
 const EMPTY_BOARD: Board = { TODO: EMPTY_PAGE, IN_PROGRESS: EMPTY_PAGE, IN_REVIEW: EMPTY_PAGE, DONE: EMPTY_PAGE };
 
+/** Server-side filters; empty values mean "any". */
+interface Filters {
+  q: string;
+  assigneeId: string;
+  priority: string;
+}
+const NO_FILTERS: Filters = { q: '', assigneeId: '', priority: '' };
+const filterParams = (f: Filters) => ({
+  q: f.q.trim() || undefined,
+  assigneeId: f.assigneeId || undefined,
+  priority: f.priority || undefined,
+});
+
 const errorBody = (err: unknown) => (err as { response?: { data?: ApiErrorBody } }).response?.data;
 
 export default function BoardPage() {
   const { workspace, canManage, canEdit } = useWorkspace();
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
+  // Search text is applied shortly after typing stops.
+  const [searchText, setSearchText] = useState('');
+  // Read by fetchColumn so a filter change does not recreate the loaders
+  // (which would reload the projects and reset the selected project).
+  const filtersRef = useRef(filters);
+  useEffect(() => {
+    filtersRef.current = filters;
+  }, [filters]);
   const currentUserId = useAuthStore((state) => state.user?.id ?? null);
-  const { toast } = useFeedback();
+  const { toast, confirm } = useFeedback();
 
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -53,7 +77,9 @@ export default function BoardPage() {
   const fetchColumn = useCallback(
     (project: string, status: TaskStatus, cursor?: string) =>
       api
-        .get<ColumnPage>(`/workspaces/${workspace.id}/tasks`, { params: { projectId: project, status, cursor } })
+        .get<ColumnPage>(`/workspaces/${workspace.id}/tasks`, {
+          params: { projectId: project, status, cursor, ...filterParams(filtersRef.current) },
+        })
         .then((res) => res.data),
     [workspace.id],
   );
@@ -105,6 +131,47 @@ export default function BoardPage() {
       .then((res) => setRiskModelStatus(res.data))
       .catch(() => setRiskModelStatus(null));
   }, [workspace.id, loadProjects]);
+
+  // Reload the board when the filters change (the first load comes from loadProjects).
+  const filtersKey = JSON.stringify(filters);
+  const [appliedKey, setAppliedKey] = useState(filtersKey);
+  useEffect(() => {
+    if (filtersKey === appliedKey || !projectId) return;
+    const timer = setTimeout(() => {
+      setAppliedKey(filtersKey);
+      void loadBoard(projectId);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [filtersKey, appliedKey, projectId, loadBoard]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setFilters((f) => (f.q === searchText ? f : { ...f, q: searchText })), 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  const saveProject = async (changes: { name: string; description: string }) => {
+    if (!projectId) return;
+    await api.patch(`/workspaces/${workspace.id}/projects/${projectId}`, changes);
+    toast('Project updated.');
+    setProjectSettingsOpen(false);
+    await loadProjects(projectId);
+  };
+
+  const deleteProject = async () => {
+    if (!projectId) return;
+    const target = projects?.find((p) => p.id === projectId);
+    const ok = await confirm({
+      title: `Delete “${target?.name ?? 'this project'}”?`,
+      description: 'Its board and tasks will no longer be shown to anyone.',
+      confirmLabel: 'Delete project',
+      destructive: true,
+    });
+    if (!ok) return;
+    await api.delete(`/workspaces/${workspace.id}/projects/${projectId}`);
+    toast('Project deleted.');
+    setProjectSettingsOpen(false);
+    await loadProjects();
+  };
 
   const loadMore = async (status: TaskStatus) => {
     const cursor = board[status].nextCursor;
@@ -193,6 +260,11 @@ export default function BoardPage() {
               <Sparkles size={16} aria-hidden="true" />
               <span className="hidden lg:inline">Delay-risk model</span>
             </Button>
+            {canManage && project && (
+              <Button variant="ghost" icon onClick={() => setProjectSettingsOpen(true)} aria-label="Project settings" title="Project settings">
+                <Settings2 size={16} aria-hidden="true" />
+              </Button>
+            )}
             {canManage && (
               <Button onClick={() => setProjectModalOpen(true)} aria-label="New project" title="New project">
                 <FolderPlus size={16} aria-hidden="true" />
@@ -229,6 +301,57 @@ export default function BoardPage() {
             }
           />
         ) : (
+          <>
+          <div role="search" className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-subtle" />
+              <label htmlFor="task-search" className="sr-only">
+                Search tasks
+              </label>
+              <Input id="task-search" type="search" placeholder="Search tasks" value={searchText} onChange={(e) => setSearchText(e.target.value)} className="pl-9" />
+            </div>
+            <div className="w-40">
+              <label htmlFor="filter-assignee" className="sr-only">
+                Assignee
+              </label>
+              <Select id="filter-assignee" value={filters.assigneeId} onChange={(e) => setFilters((f) => ({ ...f, assigneeId: e.target.value }))}>
+                <option value="">Anyone</option>
+                {members
+                  .filter((m) => m.status !== 'PENDING')
+                  .map((m) => (
+                    <option key={m.user.id} value={m.user.id}>
+                      {m.user.fullName ?? m.user.email}
+                    </option>
+                  ))}
+              </Select>
+            </div>
+            <div className="w-36">
+              <label htmlFor="filter-priority" className="sr-only">
+                Priority
+              </label>
+              <Select id="filter-priority" value={filters.priority} onChange={(e) => setFilters((f) => ({ ...f, priority: e.target.value }))}>
+                <option value="">Any priority</option>
+                {[3, 2, 0, 1].map((p) => (
+                  <option key={p} value={p}>
+                    {PRIORITY_LABEL[p]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            {(searchText || filters.assigneeId || filters.priority) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSearchText('');
+                  setFilters(NO_FILTERS);
+                }}
+              >
+                <X size={14} aria-hidden="true" />
+                Clear filters
+              </Button>
+            )}
+          </div>
           <div className={`-mx-4 flex gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 transition-opacity ${boardLoading ? 'opacity-60' : ''}`} aria-busy={boardLoading}>
             {TASK_STATUSES.map((status) => (
               <KanbanColumn
@@ -244,9 +367,16 @@ export default function BoardPage() {
               />
             ))}
           </div>
+          </>
         )}
       </div>
 
+      <ProjectSettingsModal
+        project={projectSettingsOpen ? project : null}
+        onClose={() => setProjectSettingsOpen(false)}
+        onSave={saveProject}
+        onDelete={deleteProject}
+      />
       <TaskModal open={taskModalOpen} onClose={() => setTaskModalOpen(false)} onSubmit={createTask} members={members} />
       <CreateProjectModal open={projectModalOpen} onClose={() => setProjectModalOpen(false)} onSubmit={createProject} />
       <RiskModelModal
@@ -263,6 +393,7 @@ export default function BoardPage() {
         currentUserId={currentUserId}
         canEdit={canEdit}
         canManageAllComments={canManage}
+        members={members}
         onClose={() => setActiveTaskId(null)}
         onChanged={() => projectId && loadBoard(projectId)}
       />

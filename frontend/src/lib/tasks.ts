@@ -8,7 +8,7 @@ export interface BoardTask {
   priority: number;
   version: number;
   assignee?: { id: string; fullName: string } | null;
-  riskAssessments?: Array<{ riskLevel: string }>;
+  riskAssessments?: Array<{ riskLevel: string; warnings?: unknown }>;
 }
 
 /** One keyset page of a board column; nextCursor is null on the last page. */
@@ -20,6 +20,7 @@ export interface ColumnPage {
 export interface Project {
   id: string;
   name: string;
+  description?: string | null;
 }
 
 export interface Member {

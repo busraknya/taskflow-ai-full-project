@@ -1,0 +1,28 @@
+# TaskFlow reverse proxy (docker compose --profile proxy).
+#
+# Serves the web app and the API from one HTTPS origin:
+#   https://<TASKFLOW_DOMAIN>/      -> frontend
+#   https://<TASKFLOW_DOMAIN>/api/* -> backend
+# Caddy obtains and renews the certificate automatically (Let's Encrypt)
+# once the domain's DNS points at this server and ports 80/443 are open.
+# With TASKFLOW_DOMAIN=localhost it uses its own local CA instead.
+#
+# Caddy ignores X-Forwarded-For sent by clients and sets the real client
+# address, so the backend runs with TRUST_PROXY_HOPS=1.
+
+{$TASKFLOW_DOMAIN} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy backend:4000
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

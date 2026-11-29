@@ -1,3 +1,4 @@
+import hmac
 import json
 import logging
 import math
@@ -6,16 +7,44 @@ import threading
 from typing import Dict, List, Tuple
 
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from training import runner
 from training.config import TrainingConfig
+from training.models import explain_rows
 from training.registry import ModelRegistry, RegistryError
 
 logger = logging.getLogger("taskflow.ml")
 
 app = FastAPI(title="TaskFlow AI Risk Service", version="2.0")
+
+
+def _service_token() -> str:
+    """Shared secret the backend sends with every request except /health."""
+    token = os.environ.get("ML_SERVICE_TOKEN", "").strip()
+    if len(token) < 32 or "replace_with" in token:
+        raise RuntimeError(
+            "ML_SERVICE_TOKEN must be set to a random value of at least 32 characters "
+            "(generate one with: openssl rand -hex 32)."
+        )
+    return token
+
+
+SERVICE_TOKEN = _service_token()
+
+
+@app.middleware("http")
+async def require_service_token(request: Request, call_next):
+    # Defence in depth: the service is only reachable inside the Compose
+    # network, and every call except the health check must also carry the token.
+    if request.url.path != "/health":
+        header = request.headers.get("authorization", "")
+        expected = f"Bearer {SERVICE_TOKEN}"
+        if not hmac.compare_digest(header.encode(), expected.encode()):
+            return JSONResponse(status_code=401, content={"detail": "UNAUTHORIZED"})
+    return await call_next(request)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -139,14 +168,18 @@ def predict_rows(workspace_id: str, version: str, rows: List[Dict[str, float]]):
     if len(rows) == 0:
         return active, []
     probabilities = np.asarray(active.predict_proba(matrix))[:, -1]
+    factors = explain_rows(active, matrix, probabilities)
     results = []
-    for probability in probabilities:
+    for probability, row_factors in zip(probabilities, factors):
         p = float(probability)
+        level = categorize(p, active.thresholds)
         results.append(
             {
-                "riskLevel": categorize(p, active.thresholds),
+                "riskLevel": level,
                 # Shown only when the model passed calibration checks.
                 "probability": p if active.calibrated else None,
+                # Why the risk is elevated; nothing to explain for LOW.
+                "factors": row_factors if level != "LOW" else [],
             }
         )
     return active, results

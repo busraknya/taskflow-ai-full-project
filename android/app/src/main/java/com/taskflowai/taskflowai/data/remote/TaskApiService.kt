@@ -1,5 +1,6 @@
 package com.taskflowai.taskflowai.data.remote
 
+import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -24,6 +25,20 @@ interface TaskApiService {
         @Path("workspaceId") workspaceId: String,
         @Path("taskId") taskId: String
     ): Response<TaskDetailDto>
+
+    /** Partial update; the raw JSON body keeps explicit nulls (clear assignee or due date). */
+    @PATCH("workspaces/{workspaceId}/tasks/{taskId}")
+    suspend fun editTask(
+        @Path("workspaceId") workspaceId: String,
+        @Path("taskId") taskId: String,
+        @Body body: RequestBody
+    ): Response<TaskDto>
+
+    @DELETE("workspaces/{workspaceId}/tasks/{taskId}")
+    suspend fun deleteTask(
+        @Path("workspaceId") workspaceId: String,
+        @Path("taskId") taskId: String
+    ): Response<Unit>
 
     @POST("workspaces/{workspaceId}/tasks")
     suspend fun createTask(

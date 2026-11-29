@@ -132,7 +132,7 @@ export default function WorkspacesPage() {
             ) : (
               <section aria-label="Your workspaces" className="flex flex-col gap-2">
                 {workspaces.map((w) => (
-                  <WorkspaceCard key={w.id} name={w.name} slug={w.slug} role={w.role} />
+                  <WorkspaceCard key={w.id} name={w.name} slug={w.slug} role={w.role} isDemo={w.isDemo} />
                 ))}
               </section>
             )}

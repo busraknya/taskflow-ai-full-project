@@ -158,11 +158,13 @@ For local development outside Docker, install the versions required by the relev
 3. Generate unique secrets. Do not use the sample values from `.env.example` in a deployed environment:
 
    ```bash
-   openssl rand -hex 32
-   openssl rand -hex 32
+   openssl rand -hex 32   # POSTGRES_PASSWORD (and the password part of DATABASE_URL)
+   openssl rand -hex 32   # JWT_SECRET
+   openssl rand -hex 32   # REDIS_PASSWORD
+   openssl rand -hex 32   # ML_SERVICE_TOKEN
    ```
 
-   Put the first value in `POSTGRES_PASSWORD` and update the password portion of `DATABASE_URL` to match it. Put the second value in `JWT_SECRET`. Use a unique secret for each installation. Keep `.env` private and out of version control.
+   All four are required: the backend refuses to start without a strong `JWT_SECRET` or, in production mode, without `REDIS_PASSWORD`, and the ML service refuses to start without `ML_SERVICE_TOKEN`. Use unique values for each installation. Keep `.env` private and out of version control.
 
 4. Review every value in `.env`. In particular:
    - `DATABASE_URL` must point to the Compose PostgreSQL service (`postgres:5432`) and use the same credentials as `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`.
@@ -186,7 +188,7 @@ For local development outside Docker, install the versions required by the relev
    docker compose logs --tail=200 backend frontend ml-service migrate
    ```
 
-7. Open the frontend at [http://localhost:3000](http://localhost:3000). The API is exposed locally at [http://localhost:4000/api/v1](http://localhost:4000/api/v1).
+7. Open the frontend at [http://localhost:3000](http://localhost:3000). The API is exposed locally at [http://localhost:4000/api/v1](http://localhost:4000/api/v1). Both ports are bound to `127.0.0.1` only (change them with `FRONTEND_PORT` and `BACKEND_PORT`); other machines reach the app through the HTTPS proxy described in [Production deployment](#production-deployment-notes).
 
 The `migrate` service applies committed Prisma migrations before the backend starts. If migration fails, inspect its logs before retrying:
 
@@ -212,19 +214,40 @@ Back up persistent data before upgrades or destructive maintenance. A production
 
 ## Production deployment notes
 
-The Compose file is a convenient self-hosted starting point, not a complete hardened production deployment. The repository does not include a reverse proxy or TLS configuration.
+The Compose file includes an optional HTTPS reverse proxy ([Caddy](https://caddyserver.com/)) that serves the web app and the API from one domain and obtains certificates automatically. Production installs must use HTTPS: the web session cookie is `Secure`, so sign-in does not survive a page reload over plain HTTP.
 
-Before exposing an installation to the public internet:
+### HTTPS with the built-in proxy (recommended)
 
-- Put a maintained reverse proxy in front of the web and API services and terminate TLS/HTTPS there.
-- Set `CORS_ORIGINS` and `NEXT_PUBLIC_API_URL` to the real HTTPS origins, then rebuild the frontend after changing its public API URL.
+1. Point a DNS `A`/`AAAA` record for your domain (for example `tasks.example.com`) at the server and allow inbound ports 80 and 443.
+2. Set these values in `.env`:
+
+   ```bash
+   TASKFLOW_DOMAIN=tasks.example.com
+   NEXT_PUBLIC_API_URL=https://tasks.example.com/api/v1
+   CORS_ORIGINS=https://tasks.example.com
+   FRONTEND_URL=https://tasks.example.com
+   TRUST_PROXY_HOPS=1
+   REDIS_PASSWORD=<openssl rand -hex 32>
+   ```
+
+3. Build and start with the proxy profile:
+
+   ```bash
+   docker compose --profile proxy up --build --detach --wait
+   ```
+
+4. Open `https://tasks.example.com`. The API is at `https://tasks.example.com/api/v1`; use that URL (with a trailing `/`) for Android release builds. Certificates are stored in the `caddy_data` volume and renewed automatically.
+
+The frontend and backend ports stay bound to `127.0.0.1`, so clients cannot bypass the proxy. To use your own reverse proxy on the same host instead, forward `/api/` to `127.0.0.1:4000` and everything else to `127.0.0.1:3000`, keep one domain for both, and set `TRUST_PROXY_HOPS` to the number of proxies in front of the backend. For a quick local HTTPS check, start the profile with `TASKFLOW_DOMAIN=localhost`; Caddy then uses its own local certificate authority, which browsers do not trust.
+
+### Hardening checklist
+
+- Set `CORS_ORIGINS` and `NEXT_PUBLIC_API_URL` to the real HTTPS origin, then rebuild the frontend after changing its public API URL.
 - Use unique, strong database and JWT secrets; do not commit `.env` or share secrets in support requests. `JWT_SECRET` must be at least 32 bytes, and the backend refuses to start if it is shorter, if it is the sample value from `.env.example` or another known placeholder, if it contains a template marker such as `replace_with`, `change_me` or `your-secret`, or if it is a trivially weak repetition such as `aaaa…`. These checks cannot recognise every guessable value, so always generate the secret with `openssl rand -hex 32`.
 - Restrict database and Redis access to the private container network. Do not publish their ports publicly.
 - Configure SMTP credentials through the deployment's secret-management mechanism.
 - Establish tested database backup, restore, update, and rollback procedures.
 - Monitor container health, logs, disk usage, and background-job failures.
-
-The current Compose file publishes the frontend and backend ports for convenient local access. Do not treat direct port publishing as a substitute for a production reverse-proxy and firewall configuration.
 
 ### Reverse proxy and client IP
 
@@ -232,7 +255,8 @@ Rate limits are keyed by client IP. The backend takes the client IP from Express
 
 | Topology | `TRUST_PROXY_HOPS` |
 |---|---|
-| Backend reached directly (default Compose) | `0` |
+| Backend reached directly (default Compose, local use) | `0` |
+| Built-in `proxy` profile (Caddy) | `1` |
 | One reverse proxy that appends the client IP to `X-Forwarded-For` | `1` |
 | CDN in front of a load balancer, each appending to the header | `2` |
 
@@ -279,6 +303,18 @@ To enable it, set `SMTP_HOST`, `SMTP_PORT` (default `587`; `465` uses implicit T
 
 For local testing, an optional [Mailpit](https://mailpit.axllent.org/) container (MIT licence) catches all email without delivering it: run `docker compose --profile dev-mail up -d`, set `SMTP_HOST=mailpit`, `SMTP_PORT=1025` and `SMTP_FROM=noreply@taskflow.local`, and open http://localhost:8025. Do not use this profile in production.
 
+### Password reset
+
+People who forgot their password use **Forgot password?** on the web or Android sign-in screen (`POST /auth/password-reset/request`).
+
+- **The link:** a single-use link, `<FRONTEND_URL>/reset-password#<token>`, valid for 1 hour. Only the token's SHA-256 hash is stored, and requesting a new link invalidates older ones. Setting a new password signs the account out on every device.
+- **No account enumeration:** the response is the same for every address. At most five reset emails per address are sent per hour; further requests get the same answer but no email.
+- **Without email delivery:** an operator creates a link on the server and sends it to the user through a trusted channel:
+
+  ```bash
+  docker compose exec backend npm run user:reset-link -- someone@example.com
+  ```
+
 ### Invitations
 
 Owners and admins invite people by email address, whether or not the address has an account (Members page or `POST /workspaces/:workspaceId/members/invite`).
@@ -301,9 +337,10 @@ A short reference of the implemented controls. Current verification status and o
 
 **Sessions and tokens**
 
-- Access token: JWT, 15 minutes, with a `tokenType: 'access'` claim. API requests are rejected for other token types, deleted or disabled accounts, and tokens issued before the last password change.
-- Refresh token: opaque 32-byte random value, stored only as a SHA-256 hash, valid for 30 days and rotated on every use. Each login starts a token family.
-- Reuse detection: presenting an already-rotated token revokes its whole family. Within 30 seconds of a rotation it is treated as a benign parallel request (`REFRESH_TOKEN_ROTATED`) and nothing is revoked.
+- Access token: JWT, 15 minutes, with a `tokenType: 'access'` claim and the session id (`sid`). API requests are rejected for other token types, deleted or disabled accounts, tokens issued before the last password change, and sessions that were logged out or revoked: an access token stops working the moment its session ends.
+- Refresh token: opaque 32-byte random value, stored only as a SHA-256 hash, valid for 30 days and rotated on every use. Each login starts a token family (session).
+- Absolute session lifetime: a session ends `SESSION_MAX_AGE_DAYS` (default 90, 1–365) after sign-in, however often it is refreshed.
+- Reuse detection: presenting an already-rotated token revokes its whole family. Within 10 seconds of a rotation it is treated as a benign parallel request (`REFRESH_TOKEN_ROTATED`) and nothing is revoked.
 - Password change revokes all sessions of the user and issues a fresh session to the caller.
 - Logout revokes the session family of the presented refresh token; without a usable cookie (or with another user's cookie) all sessions of the user are revoked.
 - Refresh, login, logout, password change and reuse revocation run under a per-user PostgreSQL row lock (`SELECT ... FOR UPDATE`) so concurrent requests cannot leave a revoked session active.
@@ -315,13 +352,16 @@ A short reference of the implemented controls. Current verification status and o
 | Baseline, every route except the health endpoints (`GET /api/v1`, `/api/v1/health/live`, `/api/v1/health/ready`) | 600 / minute | client IP | allowed, logged |
 | Authenticated reads (`GET`, `HEAD`, `OPTIONS`) | 300 / minute | user | allowed, logged |
 | Authenticated writes | 120 / minute | user | allowed, logged |
-| Auth endpoints and invitation creation | 10 / minute per route | client IP | `503` |
-| Web and mobile refresh | 30 / minute | client IP | `503` |
-| Web and mobile login | 20 / 15 minutes | account (email) | `503` |
+| Auth endpoints (register, password reset) and invitation creation | 10 / minute per route | client IP | `503` |
+| Web and mobile login | 30 / minute | client IP (offices often share one address) | `503` |
+| Web and mobile refresh | 30 / minute | client IP | allowed, logged |
+| Web and mobile logout | 10 / minute | client IP | allowed, logged |
+| Web and mobile login, failed attempts | 10 / 15 minutes | client IP + account | `503` |
+| Web and mobile login, failed attempts | 100 / hour | account (email), all sources | `503` |
 | Password change | 5 / 15 minutes | user | `503` |
 | Invitation creation | 30 / hour | user | `503` |
 
-Exceeded limits return `429` with a `Retry-After` header and error code `RATE_LIMITED`.
+Exceeded limits return `429` with a `Retry-After` header and error code `RATE_LIMITED`. Login limits count only wrong passwords, and a successful login clears that source's counter, so someone guessing from elsewhere cannot lock the real user out with a few attempts; only sustained guessing from many addresses (100 failures in an hour) pauses logins for that account. Behind a reverse proxy, set `TRUST_PROXY_HOPS` so the client IP is correct.
 
 **Security headers**
 
@@ -346,6 +386,9 @@ All paths are relative to `/api/v1`. Web clients use the refresh cookie; mobile 
 | `POST /auth/mobile/refresh` | `{ refreshToken }` | `200` `{ accessToken, refreshToken }` | Rotates the refresh token |
 | `POST /auth/mobile/logout` | `{ refreshToken }` | `200` `{ message }` | No access token required |
 | `PATCH /users/me/password` | Bearer token, `currentPassword`, `newPassword` | `200` `{ message, accessToken }` | Other sessions revoked; sets a new refresh cookie |
+| `GET /users/me` | Bearer token | `200` `{ id, email, fullName, avatarUrl }` | The signed-in profile |
+| `POST /auth/password-reset/request` | `{ email }` | `200` `{ message }` | Same answer for every address |
+| `POST /auth/password-reset/confirm` | `{ token, newPassword }` | `200` `{ message }` | `400 INVALID_RESET_TOKEN` for used, expired or unknown links; all sessions revoked |
 | `POST /workspaces/:workspaceId/members/invite` | Bearer token (owner/admin), `email`, `role` | `201` `{ message, invitationId, email, role, invitationExpiresAt, acceptUrl, emailDelivery }` | Same response whether or not the address has an account; `emailDelivery` is `queued` or `disabled` |
 | `GET /workspaces/:workspaceId/invitations` | Bearer token (owner/admin) | `200` open invitations | Includes expired ones (`expired: true`) until renewed or revoked |
 | `POST /workspaces/:workspaceId/invitations/:id/resend` | Bearer token (owner/admin) | `201` new `acceptUrl` | The previous link stops working |
@@ -358,10 +401,11 @@ All paths are relative to `/api/v1`. Web clients use the refresh cookie; mobile 
 | `INVALID_CREDENTIALS` | 401 | Wrong email/password, or a deleted/disabled account |
 | `NO_REFRESH_TOKEN` | 401 | Web refresh without a usable cookie |
 | `INVALID_REFRESH_TOKEN` | 401 | Unknown refresh token (including access tokens and pre-migration tokens) |
-| `REFRESH_TOKEN_EXPIRED` | 401 | Refresh token past its 30-day lifetime |
-| `REFRESH_TOKEN_ROTATED` | 401 | Token was rotated by a parallel request within 30 seconds; retry with the current token |
+| `REFRESH_TOKEN_EXPIRED` | 401 | Refresh token past its 30-day lifetime, or the session past its absolute lifetime |
+| `REFRESH_TOKEN_ROTATED` | 401 | Token was rotated by a parallel request within 10 seconds; retry with the current token |
 | `REFRESH_TOKEN_REUSED` | 401 | Rotated token presented again; the session family was revoked |
 | `INVALID_CURRENT_PASSWORD` | 401 | Password change with a wrong current password |
+| `INVALID_RESET_TOKEN` | 400 | Password reset link is used, expired, replaced by a newer one or unknown |
 | `RATE_LIMITED` | 429 | Rate limit exceeded; see `Retry-After` |
 | — | 503 | Rate limiter unavailable on a fail-closed endpoint |
 
@@ -405,6 +449,12 @@ No model is shipped. Each workspace can learn delay risk from its own task histo
   The 250-task evaluation period follows the measured power of the evaluation gate. With far fewer recent tasks, a real signal is rarely confirmed; see `ml-service/MODEL_CARD.md`.
 - **Training** runs automatically when a workspace with training enabled is ready, for the first time and then at most monthly once outcome-known tasks have grown by 20%. A model is activated only if it passes the evaluation gate, otherwise the current state is kept. Every run, including rejected ones, is recorded.
 - **Predictions** are recomputed after task and comment changes and daily at 02:00 UTC. The web app and Android app show the same states: collecting data (with progress), no validated model yet, the level from the workspace's model (marked low confidence when it is not calibrated), or why there is no prediction for a task.
+- **After a new model is activated** its predictions are computed right away for the whole workspace, not at the next nightly run.
+- **Reasons:** each Medium or High prediction lists up to three reasons in plain words, for example "Assignee has 14 other open tasks" or "No updates in the last 7 days". They come from the workspace's own model: every feature is set, one at a time, to its typical value in that workspace, and the features whose real value raises the risk most are shown. Models trained before this feature show no reasons until they are retrained.
+- **Early warnings (every workspace, from day one):** before a model exists, and alongside it, each open task with a future due date can show up to three plain-rule warnings, labelled "not a prediction": due within 48 hours and not started; due within 72 hours and nobody assigned; no updates for 7 days; waiting in review for 10 days. Each rule was checked on 9,202 real issue histories: tasks it flags ended late more often than others (see `tools/validation/README.md`). They use the same task history as the model and are refreshed after task changes and every night. The thresholds are in `backend/src/ai/risk-warnings.ts`.
+- **Importing past work (CSV):** owners and admins can import tasks under **Settings → Import tasks** (`POST /workspaces/:workspaceId/imports/tasks`, multipart `file` + `projectId`, `?dryRun=true` to preview). Columns: `title` (required), `status`, `priority`, `assignee` (email of a workspace member; others are imported unassigned), `due date`, `created`, `started`, `completed`, `description`; common names from other tools (Summary, Resolved, Deadline…) are recognised, dates are `YYYY-MM-DD` or ISO 8601. The created, started and completed dates become the task's history (events marked `IMPORT`), so a team with enough past work can train its delay-risk model right away. Only dates in the file are used; changes the file does not record (due-date moves, reassignments, comments) are not invented. Limits: 5,000 rows and 2 MB per file; the import is all-or-nothing and audited (`TASKS_IMPORTED`).
+- **Tested on real work:** the pipeline was run on 9,202 due-dated issues from public Jira servers (Apache, Atlassian, MariaDB, MongoDB). No project had enough recent due-dated work to pass readiness, and in a research setting the gate rejected every candidate it could not confirm, so no unverified prediction would have been shown. Method, data and results: `tools/validation/README.md`.
+- **Demo data workspace (optional):** to see predictions on a new installation, run `docker compose exec backend npm run demo:create -- you@example.com`. It adds a workspace marked "Demo data" to that account, with five sample teammates (they cannot sign in), two projects and about five months of synthetic history, and trains its model through the normal pipeline and gates; predictions appear when training finishes, usually within a minute. Every screen of that workspace says the data is generated and that it says nothing about accuracy on your own work. Remove it with `npm run demo:remove -- <workspace slug>`; real workspaces cannot be removed this way.
 - **Storage:** models are stored in the `ml-models` Docker volume. Include it in backups if you want to keep trained models; without it, models are retrained from task history on the next scheduled run. Models of deleted workspaces are removed nightly.
 
 ## Design system
@@ -424,14 +474,10 @@ Run the relevant checks from each subproject when changing code. A passing CI ru
 ## Known limitations
 
 - No task-risk model is shipped. A workspace shows risk levels only after an owner or admin enables training and a model trained on that workspace's own history passes evaluation; small or new workspaces see "collecting data" instead. Risk assessments written by the removed demonstration model (`v1`) are hidden by the API.
-- The ML service's management endpoints (`/train`, `/models/...`) have no authentication of their own. They are reachable only inside the Compose network (the service is not published), so do not expose port 8000.
-- Email addresses are not verified. Invitation links therefore authorise joining by themselves, and anyone holding a valid link can join with its role until it is used, revoked or expires. Delivery through a real SMTP server and the full browser flow must be verified for each deployment.
-- The per-account login limit (20 attempts per 15 minutes) also counts failed attempts made by others: an attacker who knows an email address can keep that account's login blocked. Existing sessions are not affected.
-- Redis is required for authentication: while it is unavailable, login, refresh, logout, password change, and invitations return `503`, and the first authentication request after Redis recovers can still fail once.
-- A rotated refresh token presented again within 30 seconds is not treated as reuse, which narrows theft detection in that window. Session families have no absolute lifetime; regularly used sessions stay valid until logout or a password change.
-- Access tokens remain valid for up to 15 minutes after logout or session revocation (password changes revoke them immediately).
-- Email delivery, retry behavior, production reverse-proxy setup, backup/restore, and full browser/Android user journeys require deployment-specific verification.
-- The backend has an existing general lint backlog; CI currently enforces lint on changed backend TypeScript files while the legacy baseline is being cleaned up.
+- Email addresses are not verified at sign-up. An invitation can only be accepted by an account with the invited address, and an emailed link reaches only that mailbox; when email is off and an owner shares the link by hand, it should go only to the intended person. Password reset proves control of the mailbox and gives the real owner back an address someone else registered.
+- An attacker guessing passwords from many IP addresses (100 failures within an hour) can still pause logins for that account until the hour ends. Existing sessions are not affected.
+- While Redis is unavailable, login, registration, password change, password reset and invitations return `503` (they must stay rate limited); refreshing and ending sessions keep working.
+- Email delivery, retry behavior, certificate issuance on a real domain (the proxy profile was tested with Caddy's local CA), backup/restore, and full browser/Android user journeys require deployment-specific verification.
 
 See [analysis/sales_readiness_plan.md](analysis/sales_readiness_plan.md) and [analysis/go_live.md](analysis/go_live.md) for the current release blockers and audit history.
 

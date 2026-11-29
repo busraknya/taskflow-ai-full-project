@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -18,16 +18,18 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
 
+  const reload = useCallback(
+    () =>
+      api.get<WorkspaceSummary[]>('/workspaces').then(
+        (res) => setWorkspaces(res.data),
+        () => setError('Your workspaces could not be loaded. Check your connection and reload the page.'),
+      ),
+    [],
+  );
+
   useEffect(() => {
-    let cancelled = false;
-    api
-      .get<WorkspaceSummary[]>('/workspaces')
-      .then((res) => !cancelled && setWorkspaces(res.data))
-      .catch(() => !cancelled && setError('Your workspaces could not be loaded. Check your connection and reload the page.'));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    void reload();
+  }, [reload]);
 
   // The session survives a reload through the refresh cookie; the profile does not.
   useEffect(() => {
@@ -71,6 +73,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
         workspaces,
         canManage: workspace.role === 'OWNER' || workspace.role === 'ADMIN',
         canEdit: workspace.role !== 'VIEWER',
+        reload,
       }}
     >
       <AppShell workspace={workspace} workspaces={workspaces}>

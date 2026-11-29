@@ -8,7 +8,9 @@ data class WorkspaceDto(
     val id: String,
     val name: String,
     val slug: String,
-    val role: String
+    val role: String,
+    /** Sample workspace with synthetic data; null from older servers. */
+    val isDemo: Boolean? = null
 )
 
 data class ProjectDto(

@@ -6,6 +6,8 @@ import retrofit2.http.POST
 
 data class LoginRequest(val email: String, val password: String)
 data class RegisterRequest(val fullName: String, val email: String, val password: String)
+data class PasswordResetRequest(val email: String)
+data class MessageResponse(val message: String)
 data class RefreshTokenRequest(val refreshToken: String)
 data class UserResponse(val id: String, val email: String, val fullName: String)
 data class LoginResponse(
@@ -21,6 +23,9 @@ interface AuthApiService {
 
     @POST("auth/register")
     suspend fun register(@Body request: RegisterRequest): Response<Unit>
+
+    @POST("auth/password-reset/request")
+    suspend fun requestPasswordReset(@Body request: PasswordResetRequest): Response<MessageResponse>
 
     @POST("auth/mobile/refresh")
     suspend fun refresh(@Body request: RefreshTokenRequest): Response<TokenPairResponse>

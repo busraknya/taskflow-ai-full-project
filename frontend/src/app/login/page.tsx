@@ -56,6 +56,9 @@ export default function LoginPage() {
         <Field label="Password">
           {(props) => <Input {...props} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}
         </Field>
+        <Link href="/forgot-password" className="-mt-2 self-end text-[13px] font-medium text-accent hover:underline">
+          Forgot password?
+        </Link>
         <Button type="submit" variant="primary" loading={loading} className="mt-2 w-full">
           Sign in
         </Button>

@@ -37,7 +37,7 @@ function row(
 
 describe('RiskInferenceService', () => {
   let tasks: TaskRow[];
-  let latest: Array<{ taskId: string; riskLevel: string }>;
+  let latest: Array<{ taskId: string; riskLevel: string; warnings?: unknown }>;
   const prisma = {
     workspace: { findFirst: jest.fn() },
     task: { findMany: jest.fn() },
@@ -146,6 +146,10 @@ describe('RiskInferenceService', () => {
         modelVersion: 'ws-1-model-3',
         featureSpecVersion: FEATURE_SPEC_VERSION,
         featureSnapshot: items[0].features,
+        // Rules run alongside the model on the same features.
+        warnings: [
+          { code: 'NO_RECENT_UPDATES', explanation: 'No updates for 9 days' },
+        ],
       },
     ]);
     expect(summary).toMatchObject({
@@ -225,7 +229,13 @@ describe('RiskInferenceService', () => {
     latest = [{ taskId: 't2', riskLevel: 'MEDIUM' }];
     ai.predictBatch.mockResolvedValue(null);
     const summary = await service.assess('ws-1', ['t1', 't2'], NOW);
+    // t1 had no row; it gets one only for its early warning.
     expect(stored()).toEqual([
+      expect.objectContaining({
+        taskId: 't1',
+        riskLevel: 'UNAVAILABLE',
+        warnings: [expect.objectContaining({ code: 'NO_RECENT_UPDATES' })],
+      }),
       expect.objectContaining({
         taskId: 't2',
         riskLevel: 'UNAVAILABLE',
@@ -236,6 +246,7 @@ describe('RiskInferenceService', () => {
       predicted: 0,
       modelUnavailable: true,
       withdrawn: 1,
+      warningsUpdated: 2,
     });
   });
 
@@ -280,6 +291,59 @@ describe('RiskInferenceService', () => {
       ),
     ).toEqual([200, 200, 50]);
     expect(summary.predicted).toBe(450);
+  });
+
+  it('stores early warnings without a model and only when they change', async () => {
+    prisma.workspace.findFirst.mockResolvedValue({
+      timezone: 'UTC',
+      riskTrainingEnabled: false,
+    });
+    // Due in 30 hours, never started, nobody assigned.
+    const soon = {
+      dueDate: '2026-11-11T06:00:00.000Z',
+      dueDateIsDateOnly: false,
+    };
+    tasks = [
+      row('warned', buildEvents('2026-11-09T00:00:00Z', soon)),
+      row(
+        'calm',
+        buildEvents('2026-11-09T00:00:00Z', { ...DUE, assigneeId: 'u1' }),
+        'u1',
+      ),
+    ];
+    let summary = await service.assess('ws-1', ['warned', 'calm'], NOW);
+    expect(ai.predictBatch).not.toHaveBeenCalled();
+    expect(stored()).toEqual([
+      expect.objectContaining({
+        taskId: 'warned',
+        riskLevel: 'UNAVAILABLE',
+        reason: 'training-disabled',
+        warnings: [
+          {
+            code: 'NOT_STARTED_NEAR_DEADLINE',
+            explanation: 'Due in 30 hours and not started yet',
+          },
+          {
+            code: 'UNASSIGNED_NEAR_DEADLINE',
+            explanation: 'Due in 30 hours and nobody is assigned',
+          },
+        ],
+      }),
+    ]);
+    expect(summary.warningsUpdated).toBe(1);
+
+    // Same state again: nothing new is written.
+    latest = [
+      {
+        taskId: 'warned',
+        riskLevel: 'UNAVAILABLE',
+        warnings: stored()[0].warnings,
+      },
+    ];
+    prisma.riskAssessment.createMany.mockClear();
+    summary = await service.assess('ws-1', ['warned', 'calm'], NOW);
+    expect(prisma.riskAssessment.createMany).not.toHaveBeenCalled();
+    expect(summary.warningsUpdated).toBe(0);
   });
 
   it('ignores results for tasks that were not requested', async () => {

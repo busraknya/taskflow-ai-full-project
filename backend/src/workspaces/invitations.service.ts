@@ -369,6 +369,19 @@ export class InvitationsService {
     if (invitation.role === WorkspaceRole.OWNER) {
       throw new ForbiddenException('Invalid invitation role.');
     }
+    // Only the invited address may accept. An emailed link reaches only that
+    // mailbox, so an account registered in advance with someone else's
+    // address cannot use it, and a forwarded link does not work for others.
+    const account = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true },
+    });
+    if (account?.email.trim().toLowerCase() !== invitation.email) {
+      throw new ForbiddenException({
+        code: 'INVITATION_EMAIL_MISMATCH',
+        message: `This invitation was sent to ${invitation.email}. Sign in with that address to accept it.`,
+      });
+    }
     const { workspaceId } = invitation;
 
     await this.prisma.$transaction(async (tx) => {

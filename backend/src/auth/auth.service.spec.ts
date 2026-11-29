@@ -39,6 +39,7 @@ describe('AuthService refresh token rotation', () => {
     userId: 'user-1',
     tokenHash: sha256('current-refresh-token'),
     familyId: 'family-1',
+    familyCreatedAt: new Date(),
     replacedByTokenId: null as string | null,
     revokedAt: null as Date | null,
     expiresAt: new Date(Date.now() + 60_000),
@@ -137,12 +138,52 @@ describe('AuthService refresh token rotation', () => {
       data: {
         userId: 'user-1',
         familyId: 'family-1',
+        // The rotated token keeps the session's start (absolute lifetime).
+        familyCreatedAt: activeToken.familyCreatedAt,
         tokenHash: sha256(result.refreshToken),
         expiresAt: expect.any(Date) as Date,
       },
     });
     expect(prisma.refreshToken.findMany).not.toHaveBeenCalled();
     expect(bcrypt.compare).not.toHaveBeenCalled();
+  });
+
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('refuses to rotate a session older than its absolute lifetime (M-3)', async () => {
+    tx.refreshToken.findUnique.mockResolvedValue({
+      ...activeToken,
+      familyCreatedAt: new Date(Date.now() - 91 * DAY),
+    });
+
+    await expect(
+      service.refreshTokens('current-refresh-token'),
+    ).rejects.toMatchObject({ response: { code: 'REFRESH_TOKEN_EXPIRED' } });
+    expect(tx.refreshToken.create).not.toHaveBeenCalled();
+  });
+
+  it("caps a rotated token's expiry at the session's absolute end", async () => {
+    const familyCreatedAt = new Date(Date.now() - 80 * DAY);
+    tx.refreshToken.findUnique.mockResolvedValue({
+      ...activeToken,
+      familyCreatedAt,
+    });
+
+    await service.refreshTokens('current-refresh-token');
+
+    const [[{ data }]] = tx.refreshToken.create.mock.calls as Array<
+      [{ data: { expiresAt: Date; familyCreatedAt: Date } }]
+    >;
+    expect(data.familyCreatedAt).toBe(familyCreatedAt);
+    expect(data.expiresAt.getTime()).toBe(familyCreatedAt.getTime() + 90 * DAY);
+  });
+
+  it('puts the session id in the access token', async () => {
+    await service.refreshTokens('current-refresh-token');
+    expect(jwt.sign).toHaveBeenCalledWith(
+      expect.objectContaining({ sid: 'family-1', tokenType: 'access' }),
+      expect.anything(),
+    );
   });
 
   it('rejects a concurrent rotation loser without creating another token', async () => {

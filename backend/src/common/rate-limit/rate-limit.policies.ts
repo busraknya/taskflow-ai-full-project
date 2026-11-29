@@ -24,8 +24,16 @@ export const RATE_LIMITS = {
   userRead: { limit: 300, windowSeconds: 60 },
   /** Per authenticated user, mutating requests. Fails open. */
   userWrite: { limit: 120, windowSeconds: 60 },
-  /** Per account (normalized email), web + mobile login. Fails closed. */
-  loginAccount: { limit: 20, windowSeconds: 15 * 60 },
+  /**
+   * Failed logins per (client IP, account). Stops guessing from one source
+   * without locking the account for everyone else. Fails closed.
+   */
+  loginFailuresPerSource: { limit: 10, windowSeconds: 15 * 60 },
+  /**
+   * Failed logins per account from all sources: a high ceiling that bounds
+   * distributed guessing. Successful logins never count. Fails closed.
+   */
+  loginFailuresPerAccount: { limit: 100, windowSeconds: 60 * 60 },
 } as const satisfies Record<string, RatePolicy>;
 
 /** Per-user policies for sensitive operations. All fail closed. */

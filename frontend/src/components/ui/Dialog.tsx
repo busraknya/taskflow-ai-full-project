@@ -47,6 +47,8 @@ export function Dialog({ open, onClose, title, description, children, footer, va
     first?.focus();
 
     const onKey = (e: KeyboardEvent) => {
+      // With stacked dialogs only the one holding focus (the top one) reacts.
+      if (panel.current && !panel.current.contains(document.activeElement)) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         onCloseRef.current();

@@ -17,6 +17,7 @@ import { applySecurityHeaders } from '../src/common/security/security-headers';
 import { PrismaModule } from '../src/prisma/prisma.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { UsersModule } from '../src/users/users.module';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 
 /**
  * SEC-01 / R-1 against a real PostgreSQL database (row locks, READ COMMITTED)
@@ -57,6 +58,7 @@ describeWithDb('Auth session security against PostgreSQL (SEC-01, R-1)', () => {
       imports: [
         ConfigModule.forRoot({ isGlobal: true }),
         PrismaModule,
+        EventEmitterModule.forRoot(),
         RateLimitModule,
         AuthModule,
         UsersModule,
@@ -403,6 +405,21 @@ describeWithDb('Auth session security against PostgreSQL (SEC-01, R-1)', () => {
     request(app.getHttpServer())
       .post('/api/v1/auth/mobile/logout')
       .send({ refreshToken });
+
+  it('ends the access token together with its session on logout', async () => {
+    const user = await createUser();
+    const session = await mobileLogin(user.email).expect(200);
+    const accessToken = session.body.accessToken as string;
+    const me = () =>
+      request(app.getHttpServer())
+        .get('/api/v1/users/me')
+        .set('Authorization', `Bearer ${accessToken}`);
+
+    await me().expect(200);
+    await mobileLogout(session.body.refreshToken as string).expect(200);
+    // Not 15 minutes later: right away.
+    await me().expect(401);
+  });
 
   it('mobile body flow: opaque token rotation, reuse detection and logout', async () => {
     const user = await createUser();

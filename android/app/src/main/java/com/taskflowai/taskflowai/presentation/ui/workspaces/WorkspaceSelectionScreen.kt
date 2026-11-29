@@ -37,6 +37,7 @@ import com.taskflowai.taskflowai.presentation.ui.components.Banner
 import com.taskflowai.taskflowai.presentation.ui.components.EmptyState
 import com.taskflowai.taskflowai.presentation.ui.components.GhostButton
 import com.taskflowai.taskflowai.presentation.ui.components.LoadingState
+import com.taskflowai.taskflowai.presentation.ui.components.Tone
 import com.taskflowai.taskflowai.presentation.ui.components.cardSurface
 import com.taskflowai.taskflowai.presentation.ui.login.BrandRow
 import com.taskflowai.taskflowai.presentation.ui.theme.Taskflow
@@ -112,6 +113,7 @@ private fun WorkspaceRow(workspace: WorkspaceDto, onClick: () -> Unit) {
             Text(workspace.name, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("/${workspace.slug}", style = MaterialTheme.typography.bodySmall, color = c.fgSubtle, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (workspace.isDemo == true) Badge("Demo", Tone.Warning)
         Badge(Labels.role(workspace.role))
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = c.fgSubtle)
     }

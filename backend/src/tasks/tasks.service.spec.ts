@@ -147,7 +147,7 @@ describe('TasksService atomic version updates', () => {
         },
         data: expect.objectContaining({
           version: { increment: 1 },
-        }),
+        }) as unknown,
       }),
     );
     expect(result.version).toBe(5);

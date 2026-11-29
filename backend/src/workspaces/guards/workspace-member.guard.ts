@@ -12,11 +12,9 @@ export class WorkspaceMemberGuard implements CanActivate {
   constructor(private prisma: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request =
-      context.switchToHttp().getRequest<WorkspaceGuardRequest>();
+    const request = context.switchToHttp().getRequest<WorkspaceGuardRequest>();
     const user = request.user;
-    const workspaceId =
-      request.params.workspaceId ?? request.body?.workspaceId;
+    const workspaceId = request.params.workspaceId ?? request.body?.workspaceId;
 
     if (!user || !workspaceId) {
       throw new NotFoundException('Workspace not found.');

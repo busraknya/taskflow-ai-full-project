@@ -21,13 +21,45 @@ local ttl = redis.call('TTL', KEYS[1])
 return { current, ttl }
 `;
 
+const PEEK_SCRIPT = `
+local current = redis.call('GET', KEYS[1])
+local ttl = redis.call('TTL', KEYS[1])
+return { tonumber(current) or 0, ttl }
+`;
+
 /** Upper bound for establishing a connection (ioredis connectTimeout + margin). */
 const CONNECT_DEADLINE_MS = 3_500;
+
+/**
+ * After a failure Redis is skipped for this long, so an outage costs requests
+ * no extra latency (go_live M-2) instead of a connection attempt each.
+ */
+const OUTAGE_BACKOFF_MS = 5_000;
+
+const unavailable = () =>
+  new ServiceUnavailableException(
+    'Authentication is temporarily unavailable. Please try again shortly.',
+  );
 
 @Injectable()
 export class RateLimitService implements OnModuleDestroy {
   private readonly redis: Redis;
   private connectPromise: Promise<void> | null = null;
+  private skipUntil = 0;
+
+  /** Runs a Redis operation unless Redis failed within OUTAGE_BACKOFF_MS. */
+  private async guarded<T>(operation: () => Promise<T>): Promise<T> {
+    if (Date.now() < this.skipUntil) throw unavailable();
+    try {
+      // lazyConnect + enableOfflineQueue:false requires an explicit awaited
+      // connection before the first Redis command.
+      await this.ensureConnected();
+      return await operation();
+    } catch {
+      this.skipUntil = Date.now() + OUTAGE_BACKOFF_MS;
+      throw unavailable();
+    }
+  }
 
   constructor() {
     const host = process.env.REDIS_HOST;
@@ -105,32 +137,48 @@ export class RateLimitService implements OnModuleDestroy {
     limit: number,
     windowSeconds: number,
   ): Promise<RateLimitResult> {
+    // Callers decide: credential routes fail closed, baseline traffic opens.
+    const result = await this.guarded(
+      () =>
+        this.redis.eval(
+          FIXED_WINDOW_SCRIPT,
+          1,
+          key,
+          String(windowSeconds),
+        ) as Promise<[number, number]>,
+    );
+    const count = Number(result[0]);
+    return {
+      allowed: count <= limit,
+      limit,
+      remaining: Math.max(0, limit - count),
+      retryAfterSeconds: Math.max(1, Number(result[1])),
+    };
+  }
+
+  /**
+   * Reads a counter without changing it. Fails closed like consume(): callers
+   * use it for credential checks that must not reopen when Redis is down.
+   */
+  async peek(key: string, limit: number): Promise<RateLimitResult> {
+    const [count, ttl] = await this.guarded(
+      () => this.redis.eval(PEEK_SCRIPT, 1, key) as Promise<[number, number]>,
+    );
+    return {
+      allowed: Number(count) < limit,
+      limit,
+      remaining: Math.max(0, limit - Number(count)),
+      retryAfterSeconds: Math.max(1, Number(ttl)),
+    };
+  }
+
+  /** Best effort: a counter that cannot be cleared simply expires. */
+  async reset(key: string): Promise<void> {
     try {
-      // lazyConnect + enableOfflineQueue:false requires an explicit awaited
-      // connection before the first Redis command.
       await this.ensureConnected();
-
-      const result = (await this.redis.eval(
-        FIXED_WINDOW_SCRIPT,
-        1,
-        key,
-        String(windowSeconds),
-      )) as [number, number];
-
-      const count = Number(result[0]);
-      const ttl = Math.max(1, Number(result[1]));
-
-      return {
-        allowed: count <= limit,
-        limit,
-        remaining: Math.max(0, limit - count),
-        retryAfterSeconds: ttl,
-      };
+      await this.redis.del(key);
     } catch {
-      // Authentication endpoints fail closed if the shared limiter is unavailable.
-      throw new ServiceUnavailableException(
-        'Authentication is temporarily unavailable. Please try again shortly.',
-      );
+      // The window expires on its own.
     }
   }
 

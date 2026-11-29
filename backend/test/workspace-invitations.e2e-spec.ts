@@ -219,24 +219,40 @@ describeWithInfra('Workspace invitations against PostgreSQL (SEC-05)', () => {
   it('an invitation is single-use and concurrent accepts have one winner', async () => {
     const owner = await newUser('owner');
     const bob = await newUser('bob');
-    const carol = await newUser('carol');
     const ws = await newWorkspace(owner);
     const token = tokenOf(await invite(owner, ws, bob.email).expect(201));
 
-    const results = await Promise.all([
-      accept(bob, token),
-      accept(carol, token),
-    ]);
-    expect(results.map((r) => r.status).sort()).toEqual([200, 410]);
+    // Two of Bob's sessions accept at the same time: exactly one joins.
+    const statuses = (
+      await Promise.all([accept(bob, token), accept(bob, token)])
+    ).map((r) => r.status);
+    expect(statuses.filter((s) => s === 200)).toHaveLength(1);
+    // The loser sees the link as used (410) or Bob as a member already (409).
+    expect([409, 410]).toContain(statuses.find((s) => s !== 200));
     const joined = await prisma.workspaceMembership.count({
       where: {
         workspaceId: ws,
-        userId: { in: [bob.id, carol.id] },
+        userId: bob.id,
         status: MembershipStatus.ACTIVE,
       },
     });
     expect(joined).toBe(1);
     await accept(bob, token).expect(410);
+  });
+
+  it('only the invited address can accept; other accounts get a clear error', async () => {
+    const owner = await newUser('owner');
+    const bob = await newUser('bob');
+    const carol = await newUser('carol');
+    const ws = await newWorkspace(owner);
+    const token = tokenOf(await invite(owner, ws, bob.email).expect(201));
+
+    const res = await accept(carol, token).expect(403);
+    expect(res.body.code).toBe('INVITATION_EMAIL_MISMATCH');
+    expect(res.body.message).toContain(bob.email);
+    expect(await membership(ws, carol.id)).toBeNull();
+    // The link still works for the person it was sent to.
+    await accept(bob, token).expect(200);
   });
 
   it('expired and revoked invitations cannot be used; a new one can be issued', async () => {

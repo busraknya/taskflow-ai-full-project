@@ -35,7 +35,11 @@ export class CommentsService {
   ): void {
     enqueueRiskAssessment(
       this.riskAssessmentQueue,
-      { taskId: task.id, workspaceId: task.workspaceId, taskVersion: task.version },
+      {
+        taskId: task.id,
+        workspaceId: task.workspaceId,
+        taskVersion: task.version,
+      },
       `task-${task.id}-v${task.version}-${commentEventKey}`,
       (error) => {
         const { summary, stack } = describeError(error);
@@ -47,7 +51,12 @@ export class CommentsService {
     );
   }
 
-  async create(workspaceId: string, taskId: string, userId: string, dto: CreateCommentDto) {
+  async create(
+    workspaceId: string,
+    taskId: string,
+    userId: string,
+    dto: CreateCommentDto,
+  ) {
     // 1. Task'ın bu workspace'e ait olduğunu doğrula (Tenant Sınırı)
     const task = await this.prisma.task.findFirst({
       where: { id: taskId, workspaceId, deletedAt: null },
@@ -126,7 +135,12 @@ export class CommentsService {
     });
   }
 
-  async remove(workspaceId: string, taskId: string, userId: string, commentId: string) {
+  async remove(
+    workspaceId: string,
+    taskId: string,
+    userId: string,
+    commentId: string,
+  ) {
     // 1. Task ve yorumun var olduğunu doğrula
     const comment = await this.prisma.comment.findFirst({
       where: { id: commentId, taskId, deletedAt: null },
@@ -142,12 +156,16 @@ export class CommentsService {
       where: { workspaceId_userId: { workspaceId, userId } },
     });
 
-    const isAdminOrOwner = membership && (membership.role === 'OWNER' || membership.role === 'ADMIN');
+    const isAdminOrOwner =
+      membership &&
+      (membership.role === 'OWNER' || membership.role === 'ADMIN');
     const isAuthor = comment.authorId === userId;
 
     // Domain Rules §7 & D-6: Sadece yazar veya ADMIN/OWNER silebilir!
     if (!isAuthor && !isAdminOrOwner) {
-      throw new ForbiddenException('You do not have permission to delete this comment.');
+      throw new ForbiddenException(
+        'You do not have permission to delete this comment.',
+      );
     }
 
     // 3. Soft delete (Domain Rules §1). The conditional update ensures a

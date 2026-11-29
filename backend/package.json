@@ -18,7 +18,10 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "lint:fix": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix"
+    "lint:fix": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+    "user:reset-link": "node dist/src/cli/password-reset-link.js",
+    "demo:create": "node dist/src/cli/demo-workspace.js create",
+    "demo:remove": "node dist/src/cli/demo-workspace.js remove"
   },
   "dependencies": {
     "@nestjs/axios": "^12.0.1",
@@ -102,6 +105,11 @@
     "seed": "ts-node prisma/seed.ts"
   },
   "overrides": {
-    "effect": "3.22.2"
+    "effect": "3.22.2",
+    "glob@>=9.0.0 <14.0.2": "^14.0.6",
+    "minimatch@>=7.0.0 <11.0.1": "^11.0.9",
+    "jest-config": {
+      "glob": "^14.0.6"
+    }
   }
 }

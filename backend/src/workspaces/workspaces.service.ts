@@ -7,7 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateWorkspaceDto } from './dto/create-workspace.dto';
 import { UpdateWorkspaceSettingsDto } from './dto/update-workspace-settings.dto';
-import { WorkspaceRole, MembershipStatus, Prisma } from '@prisma/client';
+import { WorkspaceRole, MembershipStatus } from '@prisma/client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   decodeCursor,
@@ -24,13 +24,6 @@ function decodeAuditCursor(cursor: string): { createdAt: Date; id: string } {
     throw invalidCursor();
   }
   return { createdAt: date, id };
-}
-
-function isUniqueConstraintViolation(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === 'P2002'
-  );
 }
 
 @Injectable()
@@ -87,13 +80,18 @@ export class WorkspacesService {
     }
     return this.prisma.workspace.update({
       where: { id: workspaceId },
-      data: { timezone: dto.timezone },
+      data: { name: dto.name?.trim(), timezone: dto.timezone },
     });
   }
 
   async findAllForUser(userId: string) {
     const memberships = await this.prisma.workspaceMembership.findMany({
-      where: { userId, status: MembershipStatus.ACTIVE },
+      // Deleted workspaces (e.g. a removed demo) are not listed.
+      where: {
+        userId,
+        status: MembershipStatus.ACTIVE,
+        workspace: { deletedAt: null },
+      },
       include: { workspace: true },
     });
 

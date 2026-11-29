@@ -10,8 +10,13 @@ data class RiskAssessmentDto(
     val riskLevel: String,
     val riskScore: Double?,
     val factors: List<FactorDto>?,
-    val reason: String? = null
+    val reason: String? = null,
+    /** Early warnings from plain rules; null from older servers. */
+    val warnings: List<WarningDto>? = null
 )
+
+/** One early warning: a plain rule on the task's current state, not a prediction. */
+data class WarningDto(val code: String?, val explanation: String?)
 
 /** Workspace risk-model state (GET workspaces/{id}/risk-model); extra fields are ignored. */
 data class RiskModelStatusDto(

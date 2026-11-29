@@ -31,6 +31,11 @@ import {
   RISK_MODEL_TRAIN_JOB,
   RiskModelJobData,
 } from './risk-model.queue';
+import {
+  RISK_ASSESSMENT_QUEUE,
+  RISK_RECOMPUTE_WORKSPACE_JOB,
+  type RiskRecomputeWorkspaceJobData,
+} from '../ai/risk-assessment.queue';
 
 const MANAGERS: WorkspaceRole[] = ['OWNER', 'ADMIN'];
 const ACTIVE_RUN_STATUSES = ['QUEUED', 'RUNNING'] as const;
@@ -75,6 +80,8 @@ export class RiskModelService {
     private readonly ai: AiService,
     @InjectQueue(RISK_MODEL_QUEUE)
     private readonly queue: Queue<RiskModelJobData>,
+    @InjectQueue(RISK_ASSESSMENT_QUEUE)
+    private readonly assessments: Queue<RiskRecomputeWorkspaceJobData>,
   ) {}
 
   private assertManager(role: WorkspaceRole) {
@@ -352,6 +359,20 @@ export class RiskModelService {
         report: result.report as unknown as Prisma.InputJsonValue,
         modelVersion: promoted ? result.report.modelVersion : null,
       });
+      if (promoted) {
+        // Show the new model's predictions now, not after the nightly run.
+        await this.assessments.add(
+          RISK_RECOMPUTE_WORKSPACE_JOB,
+          { workspaceId: run.workspaceId },
+          {
+            jobId: `recompute-${run.workspaceId}-promoted-${runId}`,
+            attempts: 3,
+            backoff: { type: 'exponential', delay: 60_000 },
+            removeOnComplete: { age: 7 * 24 * 3600, count: 1000 },
+            removeOnFail: { age: 7 * 24 * 3600, count: 1000 },
+          },
+        );
+      }
     } catch (error) {
       const message =
         error instanceof TrainingInProgressError

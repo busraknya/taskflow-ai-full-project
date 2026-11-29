@@ -1,4 +1,5 @@
 /// <reference types="jest" />
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
@@ -29,9 +30,7 @@ describe('TaskFlow AI Core Invariants (E2E)', () => {
   });
 
   it('requires authentication for workspace access', async () => {
-    await request(app.getHttpServer())
-      .get('/api/v1/workspaces')
-      .expect(401);
+    await request(app.getHttpServer()).get('/api/v1/workspaces').expect(401);
 
     await request(app.getHttpServer())
       .get('/api/v1/workspaces/fake-ws-id/tasks')

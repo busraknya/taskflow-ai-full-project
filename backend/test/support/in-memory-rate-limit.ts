@@ -22,8 +22,21 @@ export class InMemoryRateLimit {
     });
   }
 
-  reset() {
-    this.counters.clear();
+  peek(key: string, limit: number): Promise<RateLimitResult> {
+    const current = this.counters.get(key) ?? 0;
+    return Promise.resolve({
+      allowed: current < limit,
+      limit,
+      remaining: Math.max(0, limit - current),
+      retryAfterSeconds: 1,
+    });
+  }
+
+  /** Clears one counter, or every counter between tests. */
+  reset(key?: string): Promise<void> {
+    if (key) this.counters.delete(key);
+    else this.counters.clear();
+    return Promise.resolve();
   }
 
   onModuleDestroy() {}

@@ -42,6 +42,7 @@ export interface RefreshTokenRow {
   userId: string;
   tokenHash: string;
   familyId: string | null;
+  familyCreatedAt: Date;
   replacedByTokenId: string | null;
   expiresAt: Date;
   revokedAt: Date | null;
@@ -61,6 +62,8 @@ function matches(row: Record<string, any>, where: Where): boolean {
     if (typeof condition === 'object') {
       if ('gt' in condition)
         return value instanceof Date && value > condition.gt;
+      if ('lt' in condition)
+        return value instanceof Date && value < condition.lt;
       if ('not' in condition) return value !== condition.not;
       throw new Error(`Unsupported condition on ${key}`);
     }
@@ -148,6 +151,23 @@ export class InMemoryPrisma {
         .filter((t) => matches(t, where))
         .map((t) => ({ ...t }));
     },
+    findFirst: async ({
+      where,
+      select,
+    }: {
+      where: Where;
+      select?: Record<string, boolean>;
+    }) => {
+      await tick();
+      const row = this.refreshTokens.find((t) => matches(t, where));
+      return row ? pick(row, select) : null;
+    },
+    deleteMany: async ({ where }: { where: Where }) => {
+      await tick();
+      const before = this.refreshTokens.length;
+      this.refreshTokens = this.refreshTokens.filter((t) => !matches(t, where));
+      return { count: before - this.refreshTokens.length };
+    },
     create: async ({ data }: { data: Partial<RefreshTokenRow> }) => {
       await tick();
       if (this.refreshTokens.some((t) => t.tokenHash === data.tokenHash)) {
@@ -159,6 +179,7 @@ export class InMemoryPrisma {
         replacedByTokenId: null,
         revokedAt: null,
         createdAt: new Date(),
+        familyCreatedAt: new Date(),
         ...data,
       } as RefreshTokenRow;
       this.refreshTokens.push(row);

@@ -20,13 +20,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,6 +136,30 @@ class TaskDetailViewModel(application: Application, private val workspaceId: Str
         }
     }
 
+    /** After an edit elsewhere: reload and tell the board on the way back. */
+    fun reloadAfterEdit() {
+        changed = true
+        load()
+    }
+
+    fun deleteTask(onDone: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            busy = true
+            try {
+                val response = ApiClient.taskService.deleteTask(workspaceId, taskId)
+                if (response.isSuccessful) {
+                    launch(Dispatchers.Main) { onDone() }
+                } else {
+                    error = response.errorMessage("The task could not be deleted.")
+                }
+            } catch (e: Exception) {
+                error = OFFLINE
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun addComment(body: String, onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             busy = true
@@ -181,6 +208,10 @@ fun TaskDetailScreen(
     taskId: String,
     canEdit: Boolean,
     canManageComments: Boolean,
+    /** True after the edit screen saved changes; the task reloads once. */
+    edited: Boolean,
+    onEditHandled: () -> Unit,
+    onEdit: () -> Unit,
     onBack: (changed: Boolean) -> Unit,
 ) {
     val application = LocalContext.current.applicationContext as Application
@@ -189,6 +220,16 @@ fun TaskDetailScreen(
     val task = vm.task
     var draft by rememberSaveable { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<CommentDto?>(null) }
+    var confirmTaskDelete by remember { mutableStateOf(false) }
+
+    LaunchedEffect(edited) {
+        if (edited) {
+            vm.reloadAfterEdit()
+            onEditHandled()
+        }
+    }
+    // System back reports changes to the board too.
+    BackHandler { onBack(vm.changed) }
 
     Column(Modifier.fillMaxSize().background(c.canvas).imePadding()) {
         Row(
@@ -199,6 +240,12 @@ fun TaskDetailScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to board", tint = c.fgMuted)
             }
             Text("Task", style = MaterialTheme.typography.titleMedium, color = c.fg, modifier = Modifier.weight(1f))
+            if (canEdit && task != null) {
+                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Edit task", tint = c.fgMuted) }
+                IconButton(onClick = { confirmTaskDelete = true }, enabled = !vm.busy) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Delete task", tint = c.fgMuted)
+                }
+            }
         }
         HorizontalDivider(color = c.line)
 
@@ -249,6 +296,8 @@ fun TaskDetailScreen(
                         Text(task.description?.takeIf { it.isNotBlank() } ?: "No description.", style = MaterialTheme.typography.bodyMedium, color = c.fgMuted)
                     }
                 }
+                val warnings = currentWarnings(task.riskAssessments)
+                if (warnings.isNotEmpty()) item { WarningsSection(warnings) }
                 item { RiskSection(task, vm.riskStatus) }
                 item {
                     Text("Comments  ${vm.comments.size}", style = MaterialTheme.typography.titleSmall, color = c.fg)
@@ -288,6 +337,23 @@ fun TaskDetailScreen(
                 PrimaryButton("Post", onClick = { vm.addComment(draft) { draft = "" } }, enabled = draft.isNotBlank(), loading = vm.busy)
             }
         }
+    }
+
+    if (confirmTaskDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmTaskDelete = false },
+            title = { Text("Delete this task?") },
+            text = { Text("It and its comments will no longer be shown.") },
+            confirmButton = {
+                GhostButton("Delete task", color = c.danger, onClick = {
+                    confirmTaskDelete = false
+                    vm.deleteTask { onBack(true) }
+                })
+            },
+            dismissButton = { GhostButton("Cancel", color = c.fgMuted, onClick = { confirmTaskDelete = false }) },
+            containerColor = c.surface,
+            shape = MaterialTheme.shapes.medium,
+        )
     }
 
     pendingDelete?.let { comment ->
@@ -330,6 +396,20 @@ private fun Section(title: String, content: @Composable () -> Unit) {
     }
 }
 
+/** Plain rules on the task's current state, shown with or without a model. */
+@Composable
+private fun WarningsSection(warnings: List<String>) {
+    val c = Taskflow.colors
+    Column(
+        Modifier.fillMaxWidth().background(c.warningSoft, MaterialTheme.shapes.medium).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Early warnings", style = MaterialTheme.typography.titleSmall, color = c.warning)
+        warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = c.fg) }
+        Text("Simple rules on this task's current state, not a prediction.", style = MaterialTheme.typography.labelSmall, color = c.fgMuted)
+    }
+}
+
 /** A level only from this workspace's validated model; otherwise an honest state. */
 @Composable
 private fun RiskSection(task: TaskDetailDto, status: RiskModelStatusDto?) {
@@ -343,8 +423,12 @@ private fun RiskSection(task: TaskDetailDto, status: RiskModelStatusDto?) {
             Text("Delay risk", style = MaterialTheme.typography.titleSmall, color = c.fg, modifier = Modifier.weight(1f))
             if (level != null) Badge(Labels.risk(level), riskTone(level))
         }
+        val factors = task.riskAssessments?.firstOrNull()?.factors.orEmpty()
+        if (level != null && factors.isNotEmpty()) {
+            Text("Main reasons", style = MaterialTheme.typography.labelLarge, color = c.fg)
+        }
         if (level != null) {
-            task.riskAssessments?.firstOrNull()?.factors.orEmpty().forEach {
+            factors.forEach {
                 Text("• ${it.explanation}", style = MaterialTheme.typography.bodySmall, color = c.fgMuted)
             }
         } else {

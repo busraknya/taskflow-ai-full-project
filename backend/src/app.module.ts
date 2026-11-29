@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { RiskModelModule } from './risk-model/risk-model.module';
+import { ImportsModule } from './imports/imports.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -53,6 +54,7 @@ import { RateLimitModule } from './common/rate-limit/rate-limit.module';
     TasksModule,
     AiModule,
     RiskModelModule,
+    ImportsModule,
     UsersModule,
     CommentsModule,
     NotificationsModule,

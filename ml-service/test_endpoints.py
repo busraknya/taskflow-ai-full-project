@@ -1,11 +1,13 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import AUTH_HEADERS
+
 import main
 from synthetic_data import synthetic_rows
 from training.registry import ModelRegistry
 
-client = TestClient(main.app)
+client = TestClient(main.app, headers=AUTH_HEADERS)
 WS = "ws-endpoints"
 
 
@@ -79,3 +81,21 @@ def test_deactivate_rollback_and_prune(rows, isolated_registry):
     assert pruned == {"deletedWorkspaceIds": [WS]}
     assert isolated_registry.history(WS) == []
     assert first  # the model existed before pruning
+
+
+def test_rejects_calls_without_the_service_token():
+    anonymous = TestClient(main.app)
+    assert anonymous.get("/health").status_code == 200
+    assert anonymous.post("/models/prune", json={"keepWorkspaceIds": []}).status_code == 401
+    wrong = TestClient(main.app, headers={"Authorization": "Bearer wrong"})
+    assert wrong.get("/models/some-workspace").status_code == 401
+
+
+def test_refuses_to_start_without_a_strong_token(monkeypatch):
+    for value in ["", "short", "replace_with_a_random_token_of_32_chars_or_more"]:
+        monkeypatch.setenv("ML_SERVICE_TOKEN", value)
+        try:
+            main._service_token()
+        except RuntimeError:
+            continue
+        raise AssertionError(f"accepted {value!r}")

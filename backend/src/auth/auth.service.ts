@@ -16,13 +16,18 @@ import {
   REFRESH_TOKEN_TTL_MS,
   generateRefreshToken,
   hashRefreshToken,
+  sessionMaxAgeMs,
 } from './refresh-token.util';
 import { ACCESS_TOKEN_TTL, ACCESS_TOKEN_TYPE } from './jwt-config';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface AccessTokenPayload {
   sub: string;
   email: string;
   tokenType: typeof ACCESS_TOKEN_TYPE;
+  /** Session (refresh token family); revoking it ends the access token too. */
+  sid: string;
 }
 
 export interface IssuedTokens {
@@ -41,7 +46,7 @@ export interface LockedUser {
 type PrismaTx = Prisma.TransactionClient;
 
 type RefreshOutcome =
-  | { kind: 'rotated'; userId: string; email: string }
+  | { kind: 'rotated'; userId: string; email: string; familyId: string }
   | { kind: 'invalid' }
   | { kind: 'expired' }
   | { kind: 'rotatedRecently' }
@@ -215,7 +220,9 @@ export class AuthService {
           };
         }
 
-        if (token.expiresAt <= now) {
+        const familyEndsAt =
+          token.familyCreatedAt.getTime() + sessionMaxAgeMs();
+        if (token.expiresAt <= now || familyEndsAt <= now.getTime()) {
           return { kind: 'expired' };
         }
 
@@ -228,9 +235,11 @@ export class AuthService {
           return { kind: 'invalid' };
         }
 
+        const familyId = token.familyId ?? token.id;
         const next = await this.createRefreshToken(tx, {
           userId: user.id,
-          familyId: token.familyId ?? token.id,
+          familyId,
+          familyCreatedAt: token.familyCreatedAt,
           rawToken: nextRawToken,
           now,
         });
@@ -239,14 +248,23 @@ export class AuthService {
           data: { replacedByTokenId: next.id },
         });
 
-        return { kind: 'rotated', userId: user.id, email: user.email };
+        return {
+          kind: 'rotated',
+          userId: user.id,
+          email: user.email,
+          familyId,
+        };
       },
     );
 
     switch (outcome.kind) {
       case 'rotated':
         return {
-          accessToken: this.signAccessToken(outcome.userId, outcome.email),
+          accessToken: this.signAccessToken(
+            outcome.userId,
+            outcome.email,
+            outcome.familyId,
+          ),
           refreshToken: nextRawToken,
         };
       case 'expired':
@@ -347,15 +365,22 @@ export class AuthService {
     email: string,
   ): Promise<IssuedTokens> {
     const rawToken = generateRefreshToken();
+    const now = new Date();
+    const familyId = randomUUID();
+    // Expired rows can no longer be used or reused; keep the table bounded.
+    await tx.refreshToken.deleteMany({
+      where: { userId, expiresAt: { lt: new Date(now.getTime() - DAY_MS) } },
+    });
     await this.createRefreshToken(tx, {
       userId,
-      familyId: randomUUID(),
+      familyId,
+      familyCreatedAt: now,
       rawToken,
-      now: new Date(),
+      now,
     });
 
     return {
-      accessToken: this.signAccessToken(userId, email),
+      accessToken: this.signAccessToken(userId, email, familyId),
       refreshToken: rawToken,
     };
   }
@@ -385,25 +410,38 @@ export class AuthService {
     return rows[0] ?? null;
   }
 
-  private signAccessToken(userId: string, email: string): string {
+  private signAccessToken(userId: string, email: string, sid: string): string {
     const payload: AccessTokenPayload = {
       sub: userId,
       email,
       tokenType: ACCESS_TOKEN_TYPE,
+      sid,
     };
     return this.jwtService.sign(payload, { expiresIn: ACCESS_TOKEN_TTL });
   }
 
   private createRefreshToken(
     client: PrismaTx,
-    params: { userId: string; familyId: string; rawToken: string; now: Date },
+    params: {
+      userId: string;
+      familyId: string;
+      familyCreatedAt: Date;
+      rawToken: string;
+      now: Date;
+    },
   ) {
+    // Never past the session's absolute end, however often it is refreshed.
+    const expiresAt = Math.min(
+      params.now.getTime() + REFRESH_TOKEN_TTL_MS,
+      params.familyCreatedAt.getTime() + sessionMaxAgeMs(),
+    );
     return client.refreshToken.create({
       data: {
         userId: params.userId,
         familyId: params.familyId,
+        familyCreatedAt: params.familyCreatedAt,
         tokenHash: hashRefreshToken(params.rawToken),
-        expiresAt: new Date(params.now.getTime() + REFRESH_TOKEN_TTL_MS),
+        expiresAt: new Date(expiresAt),
       },
     });
   }

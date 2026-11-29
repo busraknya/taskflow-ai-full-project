@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UsersModule } from '../users/users.module';
 import { AuthModule } from './auth.module';
 import { REFRESH_REUSE_GRACE_MS, hashRefreshToken } from './refresh-token.util';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 
 // HS256 secrets must be at least 32 bytes (enforced at startup).
 const TEST_SECRET = 'test-only-jwt-secret-at-least-32-bytes-long';
@@ -46,6 +47,7 @@ describe('Auth session security (SEC-01)', () => {
       imports: [
         ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
         PrismaModule,
+        EventEmitterModule.forRoot(),
         RateLimitModule,
         AuthModule,
         UsersModule,
@@ -68,7 +70,9 @@ describe('Auth session security (SEC-01)', () => {
         transform: true,
       }),
     );
-    await app.init();
+    // One listening server for all requests: without it supertest opens and
+    // closes a server per request, which drops sockets under parallel load.
+    await app.listen(0, '127.0.0.1');
     jwt = moduleRef.get(JwtService);
   });
 
@@ -79,7 +83,7 @@ describe('Auth session security (SEC-01)', () => {
   beforeEach(async () => {
     prisma.users = [];
     prisma.refreshTokens = [];
-    rateLimit.reset();
+    void rateLimit.reset();
     user = prisma.addUser({
       email: 'alice@example.test',
       passwordHash: await bcrypt.hash(PASSWORD, 4),
@@ -862,10 +866,18 @@ describe('Auth session security (SEC-01)', () => {
       bobRow.revokedAt = new Date(Date.now() - REFRESH_REUSE_GRACE_MS - 1_000);
       await mobileRefresh(bob.refreshToken).expect(401);
 
-      // Bob logs out everything he has.
+      // The revoked session's access token stops working at once.
+      await request(app.getHttpServer())
+        .get('/api/v1/users/me/notification-preferences')
+        .set('Authorization', `Bearer ${bob.accessToken}`)
+        .expect(401);
+
+      // Bob signs in again and logs out everything he has.
+      const bobAgain = (await mobileLogin('bob@example.test').expect(200))
+        .body as { accessToken: string };
       await request(app.getHttpServer())
         .post('/api/v1/auth/logout')
-        .set('Authorization', `Bearer ${bob.accessToken}`)
+        .set('Authorization', `Bearer ${bobAgain.accessToken}`)
         .expect(201);
 
       await mobileRefresh(alice.body.refreshToken).expect(200);

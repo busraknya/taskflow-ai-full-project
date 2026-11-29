@@ -5,17 +5,24 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  UseInterceptors,
   Req,
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
+import { PasswordResetService } from './password-reset.service';
+import {
+  ConfirmPasswordResetDto,
+  RequestPasswordResetDto,
+} from './dto/password-reset.dto';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { AuthRateLimitGuard } from '../common/rate-limit/rate-limit.guard';
+import { LoginAttemptsInterceptor } from '../common/rate-limit/login-attempts';
 import {
   clearRefreshCookie,
   readRefreshCookie,
@@ -38,7 +45,25 @@ type AuthenticatedRequest = Request & {
  */
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly passwordReset: PasswordResetService,
+  ) {}
+
+  /** Same answer for every address; see PasswordResetService.request. */
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthRateLimitGuard)
+  @Post('password-reset/request')
+  async requestPasswordReset(@Body() dto: RequestPasswordResetDto) {
+    return this.passwordReset.request(dto.email);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthRateLimitGuard)
+  @Post('password-reset/confirm')
+  async confirmPasswordReset(@Body() dto: ConfirmPasswordResetDto) {
+    return this.passwordReset.confirm(dto.token, dto.newPassword);
+  }
 
   @UseGuards(AuthRateLimitGuard)
   @Post('register')
@@ -48,6 +73,7 @@ export class AuthController {
 
   @HttpCode(HttpStatus.OK)
   @UseGuards(AuthRateLimitGuard)
+  @UseInterceptors(LoginAttemptsInterceptor)
   @Post('login')
   async login(
     @Body() dto: LoginDto,
@@ -65,6 +91,7 @@ export class AuthController {
   }
 
   @HttpCode(HttpStatus.OK)
+  // Limited per IP, but allowed while Redis is down (go_live M-1).
   @UseGuards(AuthRateLimitGuard)
   @Post('refresh')
   async refresh(
@@ -94,6 +121,7 @@ export class AuthController {
   // the Android app must keep it in encrypted local storage.
   @HttpCode(HttpStatus.OK)
   @UseGuards(AuthRateLimitGuard)
+  @UseInterceptors(LoginAttemptsInterceptor)
   @Post('mobile/login')
   async mobileLogin(@Body() dto: LoginDto) {
     const result = await this.authService.login(dto);
@@ -105,6 +133,7 @@ export class AuthController {
   }
 
   @HttpCode(HttpStatus.OK)
+  // Limited per IP, but allowed while Redis is down (go_live M-1).
   @UseGuards(AuthRateLimitGuard)
   @Post('mobile/refresh')
   async mobileRefresh(@Body() dto: RefreshTokenDto) {
@@ -112,12 +141,14 @@ export class AuthController {
   }
 
   @HttpCode(HttpStatus.OK)
+  // Limited per IP, but allowed while Redis is down (go_live M-1).
   @UseGuards(AuthRateLimitGuard)
   @Post('mobile/logout')
   async mobileLogout(@Body() dto: RefreshTokenDto) {
     return this.authService.logoutWithRefreshToken(dto.refreshToken);
   }
 
+  // Limited per IP, but allowed while Redis is down (go_live M-1).
   @UseGuards(AuthGuard('jwt'), AuthRateLimitGuard)
   @Post('logout')
   async logout(

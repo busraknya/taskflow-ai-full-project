@@ -252,6 +252,151 @@ describeWithInfra('List pagination against PostgreSQL', () => {
     if (code) expect(res.body.code).toBe(code);
   });
 
+  it('soft-deletes a task: hidden from detail and lists, kept for history', async () => {
+    const created = await http()
+      .post(`/api/v1/workspaces/${workspaceId}/tasks`)
+      .set(auth())
+      .send({ title: 'Delete me', projectId })
+      .expect(201);
+    const taskId = (created.body as { id: string }).id;
+
+    await http()
+      .delete(`/api/v1/workspaces/${workspaceId}/tasks/${taskId}`)
+      .set(auth())
+      .expect(204);
+    await http()
+      .get(`/api/v1/workspaces/${workspaceId}/tasks/${taskId}`)
+      .set(auth())
+      .expect(404);
+    await http()
+      .delete(`/api/v1/workspaces/${workspaceId}/tasks/${taskId}`)
+      .set(auth())
+      .expect(404);
+
+    const list = await http()
+      .get(`/api/v1/workspaces/${workspaceId}/tasks`)
+      .query({ projectId, limit: '200' })
+      .set(auth())
+      .expect(200);
+    expect(
+      (list.body as { items: ListedRow[] }).items.map((t) => t.id),
+    ).not.toContain(taskId);
+
+    const row = await prisma.task.findUnique({ where: { id: taskId } });
+    expect(row?.deletedAt).toBeInstanceOf(Date);
+    const audit = await prisma.auditLogEntry.findFirst({
+      where: { entityId: taskId, action: 'TASK_DELETED' },
+    });
+    expect(audit?.metadata).toEqual({ title: 'Delete me' });
+  });
+
+  it('does not delete a task of another workspace', async () => {
+    const [foreign] = await prisma.task.findMany({
+      where: { workspaceId, deletedAt: null },
+      take: 1,
+    });
+    await http()
+      .delete(`/api/v1/workspaces/${otherWorkspaceId}/tasks/${foreign.id}`)
+      .set(auth())
+      .expect(404);
+    expect(
+      (await prisma.task.findUnique({ where: { id: foreign.id } }))?.deletedAt,
+    ).toBeNull();
+  });
+
+  it('filters a column by title text, priority and assignee on the server', async () => {
+    await prisma.task.createMany({
+      data: [
+        {
+          workspaceId,
+          projectId,
+          title: 'Quarterly REPORT draft',
+          status: 'TODO',
+          priority: 3,
+          assigneeId: userId,
+        },
+        {
+          workspaceId,
+          projectId,
+          title: 'report review',
+          status: 'TODO',
+          priority: 0,
+        },
+      ],
+    });
+    const list = async (query: Record<string, string>) =>
+      (
+        (
+          await http()
+            .get(`/api/v1/workspaces/${workspaceId}/tasks`)
+            .query({ projectId, status: 'TODO', ...query })
+            .set(auth())
+            .expect(200)
+        ).body as { items: Array<{ title: string }> }
+      ).items.map((t) => t.title);
+
+    expect((await list({ q: 'report' })).sort()).toEqual([
+      'Quarterly REPORT draft',
+      'report review',
+    ]);
+    expect(await list({ q: 'report', priority: '3' })).toEqual([
+      'Quarterly REPORT draft',
+    ]);
+    expect(await list({ assigneeId: userId })).toEqual([
+      'Quarterly REPORT draft',
+    ]);
+    expect(await list({ q: 'no such words' })).toEqual([]);
+    await http()
+      .get(`/api/v1/workspaces/${workspaceId}/tasks`)
+      .query({ priority: '9' })
+      .set(auth())
+      .expect(400);
+  });
+
+  it('renames projects, the workspace and the profile', async () => {
+    const project = await http()
+      .patch(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`)
+      .set(auth())
+      .send({ name: '  Renamed project ' })
+      .expect(200);
+    expect((project.body as { name: string }).name).toBe('Renamed project');
+    await http()
+      .patch(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`)
+      .set(auth())
+      .send({ name: 'x' })
+      .expect(400);
+    await http()
+      .patch(`/api/v1/workspaces/${otherWorkspaceId}/projects/${projectId}`)
+      .set(auth())
+      .send({ name: 'Nope' })
+      .expect(404);
+
+    const ws = await http()
+      .patch(`/api/v1/workspaces/${workspaceId}`)
+      .set(auth())
+      .send({ name: 'Renamed team' })
+      .expect(200);
+    expect((ws.body as { name: string }).name).toBe('Renamed team');
+
+    const me = await http()
+      .patch('/api/v1/users/me')
+      .set(auth())
+      .send({ fullName: ' New Name ' })
+      .expect(200);
+    expect(me.body).toMatchObject({ fullName: 'New Name' });
+    expect(Object.keys(me.body as object).sort()).toEqual([
+      'avatarUrl',
+      'email',
+      'fullName',
+      'id',
+    ]);
+    await http()
+      .patch('/api/v1/users/me')
+      .set(auth())
+      .send({ fullName: '' })
+      .expect(400);
+  });
+
   it('rejects a task cursor on the audit list', async () => {
     const page = await http()
       .get(`/api/v1/workspaces/${workspaceId}/tasks`)

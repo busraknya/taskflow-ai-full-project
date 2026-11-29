@@ -10,6 +10,7 @@ import { TrainingInProgressError } from '../ai/ai.service';
 import type { Readiness } from './readiness';
 import type { RiskModelJobData } from './risk-model.queue';
 import { RiskModelService } from './risk-model.service';
+import type { RiskRecomputeWorkspaceJobData } from '../ai/risk-assessment.queue';
 
 const READY = { ready: true, labelableTasks: 400 } as Readiness;
 const ROWS = [
@@ -34,10 +35,12 @@ describe('RiskModelService', () => {
   };
   const ai = { train: jest.fn() };
   const queue = { add: jest.fn() };
+  const assessments = { add: jest.fn() };
   const service = new RiskModelService(
     prisma as unknown as PrismaService,
     ai as unknown as AiService,
     queue as unknown as Queue<RiskModelJobData>,
+    assessments as unknown as Queue<RiskRecomputeWorkspaceJobData>,
   );
   const lastUpdate = () =>
     (
@@ -84,6 +87,12 @@ describe('RiskModelService', () => {
       modelVersion: 'm2',
       labelableTasks: 400,
     });
+    // Predictions of the new model are computed right away.
+    expect(assessments.add).toHaveBeenCalledWith(
+      'recompute-workspace',
+      { workspaceId: 'ws' },
+      expect.objectContaining({ jobId: 'recompute-ws-promoted-r1' }),
+    );
   });
 
   it('records a rejected model without a model version', async () => {
@@ -101,6 +110,7 @@ describe('RiskModelService', () => {
       status: 'REJECTED',
       modelVersion: null,
     });
+    expect(assessments.add).not.toHaveBeenCalled();
   });
 
   it('marks the run failed with a generic message when the ML service fails', async () => {
