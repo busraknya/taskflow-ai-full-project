@@ -897,3 +897,93 @@ Sürüm kapısı: 0–4 kabul kriterlerini karşılamış; model kartı "ürünl
   - **Compose duman testi:** 5 servis sağlıklı, migration'lar uygulandı, model volume'u konteyner yeniden oluşturulunca da korunuyor.
   - **Bilinen sınırlar:** Workspace silme uç noktası ürün içinde yok; temizlik, silinmiş veya artık olmayan workspace'leri gece kapsıyor. ML yönetim uç noktalarının kendi kimlik doğrulaması yok, yalnızca Compose ağı içinden erişilebiliyor. Web arayüzü tarayıcıda elle denenmedi; Android arayüzü cihazda denenmedi. Tahmin açıklamaları (`factors`) hâlâ boş (Aşama 5).
 - Aşama 5 (opsiyonel) başlamadı.
+
+---
+
+# 28 Kasım 2026 — `main` dalına birleştirme notu
+
+`fix/go-live-blockers` dalı bu tarihte `main`'e birleştirildi. Bu belgede daldaki güncel sürüm esas alındı. Aşağıdaki satırlar yalnızca `main`'deki sürümde vardı (son `main` doküman commit'i `c9f11dd`, 26 Kasım 2026); geçmiş kaybolmasın diye aynen korunuyor. Bu satırlardaki "`main`'e merge edilmedi", "`main`'de değil" gibi ifadeler birleştirmeden önceki durumu anlatır; dalın tüm kod değişiklikleri artık `main`'dedir. Go-live kararı değişmedi: güncel durum yukarıdaki en son tarihli bölümlerdedir.
+
+**Hedeflenen akış:** OWNER/yetkili ADMIN e-posta ve rol girer → backend yetkiyi ve hedef rolü doğrular → süreli davet oluşturulur → davet gönderilir → hedef kullanıcı tek kullanımlı daveti kabul eder → üyelik ACTIVE olur → OWNER rol/üyelik yönetir → audit kaydı oluşur.
+
+**Alternatifler:** Kullanıcı bulunamadı; zaten üye; davet süresi doldu/iptal edildi; token tekrar kullanıldı; ADMIN ayrıcalık yükseltmeye çalıştı; son OWNER çıkarılmaya çalışıldı.
+
+- **MEM-01:** Davet oluşturma/kabul/iptal/süre aşımı durum makinesi olmalı.
+
+- **MEM-06:** Davet linkleri tahmin edilemez, tek kullanımlık ve süreli olmalı.
+
+**Kod gözlemi:** Üye listeleme/davet/rol değiştirme/çıkarma servis kodu var. Davet kabulünün tam akışı ve e-posta job'larının çalışması doğrulanmalı; bu belge bunları tamamlanmış saymaz.
+
+| E2E-03 | Üye daveti | Süreli, tek kullanımlı davet tamamlanır | P1 |
+
+6. Davetli kullanıcı önceden kayıtlı olmak zorunda mı; kabul/süre sonu nasıl işler?
+
+14. Başka workspace'e erişimde 403 mü 404 mü dönülmeli (E2E-20)? **Karar verildi (26 Kasım 2026): 404 Not Found.** Üye olmayan kullanıcıdan workspace'in varlığı gizlenir. `main`'deki `WorkspaceMemberGuard` da bu durumda 404 döndürür; `fix/go-live-blockers` dalındaki E2E testi `01005bc` ile bu karara uyarlandı.
+
+### 13.1 Üyelik daveti gerçekte kabul akışı değil
+
+- Davet endpoint'i üyeliği doğrudan `ACTIVE` olarak oluşturuyor.
+- Davet token'ı, davet süresi, kabul/ret ve iptal durum makinesi görünmüyor.
+- Bu nedenle WF-03'teki gerçek davet-kabul yolculuğu mevcut haliyle **eksik**; var olan davranış daha çok kayıtlı kullanıcıyı doğrudan workspace'e eklemek.
+
+**Gereksinim etkisi:** MEM-01 ve MEM-06 henüz karşılanmış değil. Ürün kararı: davetli kişi kayıtlı değilse ne olacak? İlk sürümde davet linkiyle kayıt + kabul mü, yoksa yalnız mevcut kullanıcıya ekleme mi?
+
+**Mevcut davranış:** OWNER/ADMIN davet endpoint'ine e-posta ve rol gönderir. E-posta sistemde kayıtlı değilse 404 döner. Kayıtlı kullanıcı varsa üyelik hemen `ACTIVE` olarak oluşturulur; davet e-postası yalnız bilgilendirme niteliğindedir. `MembershipStatus.PENDING` ve `EXPIRED` enum değerleri tanımlı olmasına rağmen davet kabul/ret durum makinesinde kullanılmıyor. Tekrarlı üyelik unique constraint nedeniyle conflict verir.
+
+**Ürün gereksinimi kararı:** Gerçek SaaS daveti için e-posta linki/token, token hash saklama, expiration, kabul/ret, davet iptali/yeniden gönderim, zaten üye/önceden davetli kullanıcı, yanlış workspace, token tekrar kullanımı ve davet rolünün kabul anındaki geçerliliği senaryoları tanımlanmalı. Davet kabul edilene kadar üyelik PENDING olmalı; workspace erişimi yalnız ACTIVE üyeliğe verilmeli. Davet linki token'ı loglara veya audit metadata'ya yazılmamalı. Kullanıcı zaten kayıtlı mı değil mi ayrıntısı gereksiz yere dışarı sızdırılmamalı.
+
+**Kabul kriterleri:** (1) yalnız OWNER/ADMIN uygun roller için davet oluşturabilir; (2) OWNER rolü normal davetle verilemez; (3) ADMIN yalnız MEMBER/VIEWER davet edebilir; (4) davet token'ı tek kullanımlık ve süreli; (5) kabul işlemi atomik; (6) expired/revoked/used token reddedilir; (7) PENDING üyelik API/guard tarafından workspace erişimi alamaz; (8) davet ve kabul olayları audit edilir; (9) e-posta gönderimi dayanıklı kuyrukla yapılır.
+
+**Öncelik:** P1 ürün kapsamı; mevcut otomatik ACTIVE ekleme davranışı demo için çalışabilir ancak gerçek davet kabul akışı olarak sunulmamalı.
+
+**Durum:** OFF hesap izolasyonu ve temel HTTP işleme kodda mevcut; Worker için 2xx/401/403/409/429/5xx/network/malformed payload test matrisi ve gerçek backend entegrasyon testi henüz yeterli kanıtlanmadı. Android refresh token akışı bulunmuyor; 401 sonrası yeniden giriş gerekebilir. Logout yerel session'ı temizliyor ancak backend logout/revoke çağrısı yapmıyor.
+
+### Backend auth/session — açık P0
+
+- Refresh token doğrulama, aktif tokenları listeleme, eşleşen tokenı revoke etme ve yeni token üretme ayrı DB işlemleri. Atomik compare-and-swap/transaction yok; aynı refresh token ile eşzamanlı istekler yarışabilir.
+- `refreshTokens` catch bloğu tüm hataları `INVALID_REFRESH_TOKEN` olarak dönüştürüyor; `TOKEN_THEFT_DETECTED` ayrımı kayboluyor.
+- Parola değişimi `passwordHash` güncelliyor; aktif refresh tokenları revoke etmiyor.
+- Android AuthApiService yalnız login içeriyor; refresh/logout ve cookie yönetimi bulunmuyor. Backend refresh tokenı HttpOnly cookie olarak sunuyor; Android istemcinin bu cookie akışına katıldığına dair kod yok.
+
+**Kabul kriterleri:** Refresh rotation transaction/CAS; paralel refresh testi (tek başarılı rotasyon); token reuse davranışı ve güvenli audit; parola değişiminde tüm oturumların revoke edilmesi; Web ve Android logout/refresh davranışının açık ve test edilmiş sözleşmesi.
+
+- Üye daveti hâlâ kayıtlı kullanıcıya doğrudan ACTIVE üyelik oluşturuyor; davet tokenı, expiry, accept/reject/revoke state machine yok. `workspace.member_invited` event'inin listener'ı görünmüyor.
+
+NotificationsModule AppModule'a dahil; TaskAssignedListener TasksModule provider'ı; email queue ve EmailProcessor kodda bağlı. E-posta HTML alanları escape ediliyor. Ancak queue add çağrısında attempts/backoff/retention ayarı görünmüyor ve SMTP gerçek teslimat testi yok. AuditService DB hatasını catch edip yuttuğu için domain write başarılıyken audit kaydı kaybolabilir. Transactional outbox bulunmuyor.
+
+- Task create/update ML tahminini senkron bekliyor. AiService HTTP timeout tanımlamıyor; servis yanıt vermezse task API uzun süre bekleyebilir.
+
+# 26 Kasım 2026 — `fix/go-live-blockers` dalındaki gereksinim durumu (`main`'e merge edilmedi)
+
+> **Kapsam:** Bu bölüm `fix/go-live-blockers` dalındaki (`01005bc`) analizden yalnızca doküman olarak aktarılmıştır. Aşağıdaki "Kodda var", "kapatıldı" ve "doğrulandı" ifadeleri **dalın kodu** için geçerlidir; dal henüz `main`'e merge edilmediği için bu davranışlar **`main`'in kodunda (`b5b4fb4`) mevcut değildir**. `main` için yukarıdaki tarihsel bulgular (ör. §13.1'deki doğrudan ACTIVE davet) geçerliliğini korur. Bu bölüm önceki bölümleri değiştirmez. Dal ile `main` arasındaki farkın özeti `go_live.md` içindeki "Dal ve `main` durumu" tablosundadır. Bu bölümdeki README atıfları dalın README'sine aittir.
+
+## Dalda yapılan gereksinim tanımı değişiklikleri
+
+Dalda aşağıdaki tanımlar ilk sürüm kapsamı olarak yeniden yazıldı. `main`'deki özgün metinler yukarıda korunur; bu sürümler dal merge edildiğinde onların yerine geçecek önerilerdir.
+
+- MEM-06 (dal tanımı): İlk sürümde davet mevcut TaskFlow hesabının userId değerine bağlanmalı; yalnız o hesap kabul edebilmeli ve davet 7 gün içinde kullanılmalı. Token-link ile kayıt akışı kapsam dışıdır.
+- §10 madde 6 (dal kararı): İlk sürüm kararı: davetli kullanıcı önceden kayıtlı olmalı; davet 7 gün PENDING kalır, yalnız ilgili hesap kabul/ret edebilir. Token-link ile yeni kayıt sonraki sürüme bırakıldı.
+- E2E-03 (dal kabul ölçütü): Kayıtlı kullanıcıya PENDING davet, kabul/ret, 7 günlük expiry ve iptal gerçek backend ile E2E doğrulanır
+- MEM-07 dalda eklendi; bu belgeye de WF-03 altına eklendi. Durumu aşağıdaki tabloda **Kısmi**.
+
+## Dal kod gözlemleri (25–26 Kasım 2026)
+
+**WF-01 (AUTH):** WF-01 kod gözlemindeki yarış koşulu ve hata ayrıştırması bulgusu dalda commit `675246a` ile kapatıldı; AUTH-02, AUTH-03 ve AUTH-04 kodda var ve yerel backend PostgreSQL E2E ile doğrulandı. AUTH-05 ve AUTH-06 kısmidir. Gereksinim bazında durum ve kanıt için belgenin sonundaki 26 Kasım çapraz kontrol bölümüne bakın.
+
+**WF-03 (MEM), 25 Kasım:** PENDING davet oluşturma, 7 günlük expiry, kullanıcının kendi Workspaces ekranından kabul/ret etmesi, atomik ACTIVE geçişi, süresi dolan davetin EXPIRED yapılması ve BullMQ e-posta kuyruğu kodda mevcut. Gerçek SMTP teslimatı ve browser E2E akışı henüz doğrulanmadı. Üyelik/davet olayları için audit kayıtları da tamamlanmalı.
+
+**WF-03 (MEM), 26 Kasım:** Commit `2b30009` ile davet yanıtı kayıtlı/kayıtsız adres için aynı hale getirildi, bekleyen davetlerde ad-soyad ve avatar gizlendi, yeniden davet koşullu yazma ile yapılıyor, eşzamanlı davet çakışması 409 dönüyor ve silinmiş workspace daveti kabul edilemiyor. MEM-06 ve MEM-01'in kabul, expiry ve iptal kısımları yerel backend PostgreSQL E2E ile doğrulandı; başarılı ret akışı E2E ile doğrulanmadı. MEM-07 kısmidir: bekleyen davet satırı üye listesinde yalnız kayıtlı hesaplar için oluşuyor ve yanıt süresi farkı da hesabın var olup olmadığını ele verebilir; bu nedenle kısmi hesap tespiti mümkün. Browser E2E, gerçek SMTP ve davet audit kayıtları hâlâ açık.
+
+**WF-09 (NOTIF):** NOTIF-05 için e-posta HTML'i kaçışlanıyor, davet bağlantısı yalnız mutlak `http`/`https` URL ise basılıyor ve konu satırından CR/LF temizleniyor (commit `2b30009`, unit testler). E-posta kuyruğu `attempts: 5` ve exponential backoff ile tanımlı (NOTIF-03 kodda var, doğrulanmadı). Gerçek SMTP teslimatı doğrulanmadı.
+
+**WF-12 (OPS):** OPS-02 kısmidir: build context'leri `.env` ve anahtar dosyalarını imajlara almıyor (commit `761f03a`), ancak `.env.example` içindeki `JWT_SECRET` yer tutucusu kod tarafından tespit edilmiyor. OPS-05 kısmidir: CORS allowlist, Helmet header'ları ve nonce tabanlı CSP kodda var (commit `20ecec7`); repoda HTTPS/reverse proxy yapılandırması yok. Deployment gereksinimleri README.md "Production deployment notes" bölümünde tutulur.
+
+## Dal E2E kanıt notu
+
+**Kanıt güncellemesi (26 Kasım 2026, sonraki tur):** 14. karar (404) sonrasında dalda `test/taskflow.e2e-spec.ts` içindeki iki eski 403 beklentisi `01005bc` ile 404 olarak düzeltildi. Yerel PostgreSQL 16 + Redis 7 koşusunda bu test 2/2, bütün backend E2E suite'i 5/5 suite ve 32/32 test geçti; böylece E2E-20 ve E2E-01'in kayıt adımları dalda **backend API seviyesinde** yerel olarak doğrulandı. GitHub Actions'ta `01005bc` için Backend job'u başarılı; Android job'u bu kayıt yazılırken bekleniyordu. Web UI ve Android istemci E2E doğrulaması hâlâ yok. `main`'de bu testler ve CI workflow'u yok.
+
+## Dal gereksinim çapraz kontrolü
+
+Durum ve doğrulama sütunları `fix/go-live-blockers` dalı için geçerlidir; `main` için bu gereksinimlerin dal kapsamındaki uygulaması eksiktir.
+
+Yeni ürün kararları §10'a (madde 11–16) eklendi; 14. madde karara bağlandı (404), diğerleri açıktır.

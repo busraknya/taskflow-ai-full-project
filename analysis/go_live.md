@@ -867,6 +867,7 @@ Gerçek backend ile Web UI ve Android E2E, gerçek SMTP teslimatı, TLS'li produ
 
 ---
 
+
 # 28 Kasım 2026 — H-4 kapandı: başarısız girişe dayalı login limiti (karar 11)
 
 - **Karar 11 (uygulanan öneri):** Login limiti artık yalnızca **başarısız** denemeleri sayıyor. (IP, hesap) çifti başına 15 dakikada 10 deneme; hesap başına tüm kaynaklardan toplam 1 saatte 100 deneme üst sınırı var. Başarılı giriş sayılmıyor ve o kaynağın sayacını sıfırlıyor. Kontrol, şifre doğrulanmadan önce sayaç okunarak (`peek`) yapılıyor; sayım ise yalnızca `INVALID_CREDENTIALS` sonucunda `LoginAttemptsInterceptor` ile artırılıyor. IP başına rota limiti (10/dk) aynen duruyor. Redis kesintisinde davranış değişmedi (fail-closed, `503`). Sayaç anahtarlarında e-posta yalnızca hash olarak yer alıyor.
@@ -998,3 +999,42 @@ Gerçek backend ile Web UI ve Android E2E, gerçek SMTP teslimatı, TLS'li produ
   - "2+ erteleme" ve "10+ açık iş" kaldırıldı; gecikmeyle ilişkileri yok.
 - **Bir hata yakalandı (yayımlanmadan):** İlk değerlendirmede test penceresini zamana göre seçmiştim; görev sayısına göre seçilecek şekilde düzeltildi.
 - **Lisans notu:** Satış paketindeki üçüncü taraf bildirimlerine veri seti atfı eklenmeli (CC BY 4.0). Veri ürüne konmuyor.
+
+# 28 Kasım 2026 — `main` dalına birleştirme notu
+
+`fix/go-live-blockers` dalı bu tarihte `main`'e birleştirildi. Bu belgede daldaki güncel sürüm esas alındı. Aşağıdaki satırlar yalnızca `main`'deki sürümde vardı (son `main` doküman commit'i `c9f11dd`, 26 Kasım 2026); geçmiş kaybolmasın diye aynen korunuyor. Bu satırlardaki "`main`'e merge edilmedi", "`main`'de değil" gibi ifadeler birleştirmeden önceki durumu anlatır; dalın tüm kod değişiklikleri artık `main`'dedir. Go-live kararı değişmedi: güncel durum yukarıdaki en son tarihli bölümlerdedir.
+
+> **`main` kapsam notu — 26 Kasım 2026:** Bu belge, `fix/go-live-blockers` dalındaki analiz belgesinin `main`'e yalnızca doküman olarak aktarılmış kopyasıdır (dal commit'i `01005bc`). 16–26 Kasım tarihli bölümlerde "düzeltildi", "kapandı", "kodda var" veya "doğrulandı" denen değişiklikler **`fix/go-live-blockers` dalında** uygulanmış ve test edilmiştir; dal henüz `main`'e merge edilmediği için bu düzeltmeler **`main`'in kodunda (`b5b4fb4`) mevcut değildir**. Bu tarihli bölümlerdeki README atıfları da dalın README'sine aittir; `main`'deki README bu bölümleri içermez. `main` için geçerli durum, belgenin sonundaki "Dal ve `main` durumu" tablosunda özetlenmiştir. İlk denetim bölümleri `main`'in mevcut koduna büyük ölçüde hâlâ uygundur.
+
+> **Güncel durum notu — 26 Kasım 2026:** Bu sayfanın başındaki 18 Kasım bloğu ve sonraki tarihli bölümler tarihsel kayıttır; orada "açık" görünen bazı bulgular (refresh yarışı, parola sonrası oturum iptali, doğrudan ACTIVE davet, rate limit ve Helmet/CSP eksikliği) sonradan `fix/go-live-blockers` dalında kapatılmıştır; bu düzeltmeler henüz `main`'de değildir. En güncel değerlendirme ve kanıtlar için belgenin sonundaki **"26 Kasım 2026 — Güvenlik uygulamaları sonrası değerlendirme"** bölümüne bakın. Güncel karar: **NO-GO**.
+
+> Bu bölüm önceki tarihli bölümleri silmez veya değiştirmez. Dal: `fix/go-live-blockers`. Teknik ayrıntılar (politika değerleri, yapılandırma, API sözleşmesi) bu belgede tekrarlanmaz; `fix/go-live-blockers` dalındaki README.md içindeki "Production deployment notes", "Security controls" ve "Authentication API contract" bölümlerinde tutulur. Bu bölümler henüz `main`'deki README'de yoktur.
+
+| Exception filter beklenmeyen `Error.message` değerini döndürüyor (§2.5) | **Açık** | `backend/src/common/filters/http-exception.filter.ts:47-48` |
+
+| C-1 | Critical (yapılandırmaya bağlı) | `.env.example` içindeki `JWT_SECRET` yer tutucusu 32 byte kontrolünü geçiyor; değiştirilmezse access token sahteciliği mümkün. Dalın README'si uyarıyor, kod tespit etmiyor. `main`'de durum daha ağır: AuthModule'de sabit fallback secret hâlâ var. | Açık |
+| H-1 | High | CI E2E adımı `taskflow.e2e-spec.ts` 403/404 uyuşmazlığı nedeniyle büyük olasılıkla başarısız (yerelde doğrulandı, CI'da doğrulanamadı). | Açık |
+
+| M-5 | Medium | Exception filter iç hata mesajını döndürüyor (SEC-06). | Açık |
+
+**H-1 durum güncellemesi (26 Kasım 2026, sonraki tur):** Başka workspace'e erişimde **404 Not Found** dönülmesine ürün sahibi karar verdi (`product_workflows_requirements.md` §10, karar 14); workspace'in varlığı yetkisiz kullanıcıdan gizlenir. `fix/go-live-blockers` dalında `test/taskflow.e2e-spec.ts` içindeki iki eski 403 beklentisi `01005bc` ile 404 olarak düzeltildi; guard davranışı değişmedi. Yerel PostgreSQL 16 + Redis 7 koşusunda backend E2E 5/5 suite, 32/32 test geçti. GitHub Actions'ta `01005bc` için Backend, Frontend, ML ve Docker job'ları başarılı; **Android job'u bu kayıt yazılırken hâlâ çalışıyordu (sonuç bekleniyor)**. H-1, gerekli bütün CI check'leri başarıyla tamamlanana kadar **açık** kalır. Bu düzeltme yalnızca dalda; `main`'de CI workflow'u yok.
+
+## Dal ve `main` durumu
+
+`fix/go-live-blockers` dalı `main`'e merge edilmedi. Aşağıdaki tablo, dalda yapılanlarla `main`'in mevcut kodunu (`b5b4fb4`) ayırır. `main` sütunu `origin/main` üzerindeki dosyalar incelenerek yazıldı.
+
+| Konu | `fix/go-live-blockers` (`01005bc`) | `main` (`b5b4fb4`) |
+
+| Refresh token güvenliği (SEC-01, R-1) | Uygulandı, yerel unit + PostgreSQL E2E ile test edildi (`675246a`) | Yok: bcrypt hash'li refresh token, eski rotasyon akışı |
+| JWT fallback secret | Kaldırıldı, `JWT_SECRET` en az 32 byte zorunlu (`675246a`) | AuthModule'de sabit fallback secret hâlâ var |
+| Rate limiting ve Helmet/CSP (SEC-02) | Uygulandı, yerel E2E ve tarayıcı kontrolü (`20ecec7`) | Yok |
+| Workspace daveti | PENDING davet akışı (`b5a2ef3`) ve gizlilik düzeltmeleri (`2b30009`), yerel E2E | Davet kullanıcıyı doğrudan ACTIVE üye yapıyor |
+| Docker build context (SEC-04-A) | Servis başına `.dockerignore` (`761f03a`) | Servis `.dockerignore` dosyaları yok |
+| İzlenen `.env` ve `android/.idea` | Git'ten kaldırıldı | Hâlâ izleniyor; geçmişteki değerler için rotation değerlendirilmeli |
+| E-posta retry/backoff | Kodda var (`06de170`), doğrulanmadı | Yok |
+| CI | Workflow var; `01005bc` için Backend/Frontend/ML/Docker başarılı, Android bekleniyor | `.github/workflows` yok |
+
+**Kalan blocker'lar ve kararlar (dalın durumuna göre):** C-1, H-1 (CI tamamlanana kadar), H-2, H-3 ve M-5 açık; H-4 ve M-1 ürün sahibi kararını bekliyor (karar 11 ve 12); karar 13, 15 ve 16 açık; karar 14 verildi (404). H-3, H-4, M-1 ve M-7 dalda eklenen rate limit davranışıyla ilgilidir; `main`'de rate limit hiç yoktur. `main` için ayrıca bu tablodaki bütün dal düzeltmeleri, dal merge edilene kadar eksik kabul edilmelidir.
+
+**Güncel karar: NO-GO.** Kimlik, oturum, davet, rate limit ve header kontrolleri `fix/go-live-blockers` dalının kodunda mevcut ve yerel testlerle doğrulandı; bu kod henüz `main`'de değildir. C-1, H-1, H-2, H-3 ve M-5 go-live engelleyicisidir; bunlar kapatılmadan ve TLS'li, doğru proxy topolojisine sahip bir ortamda gerçek kullanıcı akışları doğrulanmadan ticari production dağıtımı yapılmamalı. Karar, yalnız bu onaylı engelleyicilere dayanarak da NO-GO'dur.
+

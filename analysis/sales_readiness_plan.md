@@ -290,3 +290,24 @@ Bu run tamamlanmadan CI PASS denmeyecek. Backend lint non-blocking kalmaya devam
 - Kanıtlar ve güncel bulgu tablosu [go_live.md](go_live.md) içindeki "27 Kasım 2026 — C-1, M-5 ve H-1 kapanışı" bölümündedir. Bu değişiklikler henüz `main`'e merge edilmedi.
 
 **Durum:** Production/sales readiness **NO-GO**.
+
+---
+
+# 28 Kasım 2026 — `main` dalına birleştirme notu
+
+`fix/go-live-blockers` dalı bu tarihte `main`'e birleştirildi. Bu belgede daldaki güncel sürüm esas alındı. Aşağıdaki satırlar yalnızca `main`'deki sürümde vardı (son `main` doküman commit'i `c9f11dd`, 26 Kasım 2026); geçmiş kaybolmasın diye aynen korunuyor. Bu satırlardaki "`main`'e merge edilmedi", "`main`'de değil" gibi ifadeler birleştirmeden önceki durumu anlatır; dalın tüm kod değişiklikleri artık `main`'dedir. Go-live kararı değişmedi: güncel durum yukarıdaki en son tarihli bölümlerdedir.
+
+> **`main` kapsam notu — 26 Kasım 2026:** Bu plan `fix/go-live-blockers` dalı üzerinde hazırlandı ve `main`'e yalnızca doküman olarak aktarıldı (dal commit'i `01005bc`). Listede `[x]` ile işaretli, "kapandı", "kodda var" veya "eklendi" denen maddeler **`fix/go-live-blockers` dalındaki** uygulamayı anlatır; dal henüz `main`'e merge edilmediği için bu değişiklikler **`main`'in kodunda (`b5b4fb4`) mevcut değildir**. Belgedeki README atıfları dalın README'sine aittir. `main` ile dal arasındaki farkın özeti için [go_live.md](go_live.md) içindeki "Dal ve `main` durumu" tablosuna bakın.
+
+- [ ] **Üretim sırları ve yapılandırma:** `AuthModule` içinde `JWT_SECRET` yoksa kullanılabilecek sabit bir fallback secret bulunuyor. JWT stratejisi ayrıca secret zorunlu tutsa da satış paketinde sabit fallback kabul edilemez; tüm servislerde güvenli fail-fast yapılandırma doğrulanmalı. *26 Kasım: sabit fallback `675246a` ile kaldırıldı, `JWT_SECRET` en az 32 byte zorunlu. `.env.example` yer tutucusunun tespiti ve diğer servislerin fail-fast doğrulaması açık.*
+
+- [ ] **Production ağ sınırı:** Compose backend ve frontend portlarını doğrudan host'a yayımlıyor; HTTPS/reverse proxy/sertifika ve güvenli dış erişim kurulum rehberi teslimatın parçası değil. *26 Kasım: dalın README'si artık `TRUST_PROXY_HOPS`, HTTPS/cookie ve aynı site gereksinimlerini belgeliyor (`main`'deki README'de yok); çalışan bir reverse proxy/TLS yapılandırması hâlâ yok (go_live H-2, H-3).*
+- [ ] **JWT secret yer tutucusu:** `.env.example` içindeki `JWT_SECRET` örnek değeri 32 byte kontrolünü geçiyor; değiştirilmezse token sahteciliği mümkün. Açılışta bilinen yer tutucular reddedilmeli (go_live C-1).
+- [ ] **CI kapısı:** `test/taskflow.e2e-spec.ts` başka workspace erişiminde 403 beklerken backend 404 döndürüyor; CI E2E adımı büyük olasılıkla başarısız. 403/404 kararı verilip test ve guard uyumlu hale getirilmeli (go_live H-1). *26 Kasım (sonraki tur): karar verildi, 404 dönülecek (§10, karar 14). Dalda test `01005bc` ile 404 bekleyecek şekilde düzeltildi; CI'da Backend job'u başarılı, Android job'u bekleniyor. Gerekli bütün CI check'leri başarıyla tamamlanana kadar madde açık kalır. `main`'de CI workflow'u yok.*
+
+- [ ] **Hata mesajı sızıntısı:** Exception filter beklenmeyen hatalarda iç mesajı istemciye döndürüyor (go_live M-5, SEC-06). *go_live önemi Medium; go_live.md 26 Kasım kararında go-live kapısı olarak sayıldığı için P0'da.*
+
+- [ ] Root README, kurulum, yapılandırma referansı, mimari, API, troubleshooting, upgrade, backup/restore ve release notları hazırlanmalı. *26 Kasım: dalın README'sine deployment gereksinimleri, güvenlik kontrolleri, auth API sözleşmesi ve yükseltme notu eklendi (`main`'deki README'de yok); mimari, troubleshooting, backup/restore ve release notları açık.*
+
+- Doğrulama kanıtları ve açık bulguların ayrıntısı [go_live.md](go_live.md) içindeki "26 Kasım 2026 — Güvenlik uygulamaları sonrası değerlendirme" bölümündedir; deployment ve yapılandırma gereksinimleri `fix/go-live-blockers` dalındaki README.md içindedir (`main`'deki README henüz bu bölümleri içermez).
+- Bu plan ve ilgili analiz belgeleri `main`'e yalnızca doküman olarak aktarıldı; dalın uygulama kodu `main`'e merge edilmedi.
