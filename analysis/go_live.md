@@ -864,3 +864,137 @@ Gerçek backend ile Web UI ve Android E2E, gerçek SMTP teslimatı, TLS'li produ
 - **Android'e yeni eklenenler:** Kayıt (sonrasında otomatik giriş), görev detayı (durum değiştirme, risk paneli, yorum ekleme/silme), görev oluşturma (öncelik, atanan kişi, takvimden son tarih). Board'a proje çipleri, sayılı durum sekmeleri ve aşağı çekerek yenileme eklendi. Backend'in hata mesajları kullanıcıya gösteriliyor.
 - **Doğrulama:** backend 392 birim testi; E2E 9 suite / 61 test (`/users/me` kontrolü dahil); web `tsc`, ESLint (0 hata) ve build. Android'de 14 birim testi (9'u yeni: etiketler, tarih biçimleri, hata gövdesi ayrıştırma) ve `assembleDebug`. Yerel Compose stack'inde headless Chrome ile web ekranlarının açık/koyu tema ve masaüstü/telefon genişliğinde görsel kontrolü. Android emülatöründe (Pixel 6) giriş → workspace → board → görev detayı → görev oluşturma → yorum gönderme akışı uçtan uca çalıştırıldı; görev oluşturma audit kaydıyla doğrulandı.
 - **Doğrulanmadı:** Android çevrimdışı kuyruğunun yeni arayüzle cihazda denenmesi; görev detayındaki durum değişikliği çevrimdışıyken kuyruğa alınmıyor, hata mesajı gösteriyor (board'daki hızlı taşıma kuyruğa almaya devam ediyor). Android'de arayüz (instrumented) testi yok. Gerçek ekran okuyucuyla (TalkBack/VoiceOver) test yapılmadı.
+
+---
+
+# 28 Kasım 2026 — H-4 kapandı: başarısız girişe dayalı login limiti (karar 11)
+
+- **Karar 11 (uygulanan öneri):** Login limiti artık yalnızca **başarısız** denemeleri sayıyor. (IP, hesap) çifti başına 15 dakikada 10 deneme; hesap başına tüm kaynaklardan toplam 1 saatte 100 deneme üst sınırı var. Başarılı giriş sayılmıyor ve o kaynağın sayacını sıfırlıyor. Kontrol, şifre doğrulanmadan önce sayaç okunarak (`peek`) yapılıyor; sayım ise yalnızca `INVALID_CREDENTIALS` sonucunda `LoginAttemptsInterceptor` ile artırılıyor. IP başına rota limiti (10/dk) aynen duruyor. Redis kesintisinde davranış değişmedi (fail-closed, `503`). Sayaç anahtarlarında e-posta yalnızca hash olarak yer alıyor.
+- **Sonuç:** Bir saldırgan birkaç denemeyle gerçek kullanıcıyı artık kilitleyemiyor; yalnızca kendi IP'si engelleniyor. Kalan risk: Çok sayıda IP'den 1 saatte 100 hatalı deneme yapılırsa hesabın girişi o saat sonuna kadar duraklıyor. Mevcut oturumlar etkilenmiyor. README'deki bilinen sınırlamalar bölümü buna göre güncellendi.
+- **Doğrulama:** backend 398 birim testi (guard ve interceptor testleri dahil); E2E 10 suite / 65 test. Yeni `login-lockout.e2e-spec.ts`, gerçek Redis ve proxy arkası istemci IP'leri (`X-Forwarded-For`, `trust proxy` = 1) ile dört senaryoyu doğruluyor: iki IP'den 20 hatalı denemeden sonra gerçek kullanıcı başka bir IP'den girebiliyor; saldırganın IP'si doğru şifreyle bile engelleniyor; başarılı giriş sayacı sıfırlıyor; 10 IP'den 100 hatalı denemede hesap üst sınırı devreye giriyor. Mutasyon kontrolü: hesap sınırı eski değere (20) çekilince bu testlerden ikisi başarısız oluyor.
+
+---
+
+# 28 Kasım 2026 — H-2 ve H-3 kapandı: dahili HTTPS proxy profili (karar 13)
+
+- **Karar 13 (uygulanan öneri):** Tek alan adı topolojisi. İsteğe bağlı `proxy` Compose profili (Caddy `2.10.2-alpine`, `deploy/Caddyfile`) web uygulamasını `/`, API'yi `/api/*` altında aynı HTTPS adresinden sunuyor. Let's Encrypt sertifikası otomatik alınıp yenileniyor; HTTP istekleri HTTPS'e yönlendiriliyor. Caddy, istemcinin gönderdiği `X-Forwarded-For` başlığını yok sayıp gerçek IP'yi yazıyor; backend `TRUST_PROXY_HOPS=1` ile çalışıyor.
+- **H-3:** Backend ve frontend portları artık yalnızca `127.0.0.1`'e bağlanıyor (`BACKEND_PORT` ve `FRONTEND_PORT` ile değiştirilebilir). Dışarıdan proxy atlanarak doğrudan backend'e ulaşılamıyor. Android emülatörünün `10.0.2.2` adresi bilgisayarın loopback'ine çıktığı için emülatör etkilenmiyor.
+- **Doğrulama:** Ayrı bir Compose projesinde (`--profile proxy`, `TASKFLOW_DOMAIN=localhost`, Caddy yerel CA) tüm servisler sağlıklı başladı. `https://…/login` 200 ve `/api/v1/health/ready` 200 döndü; HTTP istekleri 308 ile HTTPS'e yönlendi. Kayıt 201 ve giriş 200 döndü; giriş `HttpOnly; Secure; SameSite=Strict` cookie verdi ve oturum yenileme HTTPS üzerinden 200 döndü (H-2). Her istekte farklı sahte `X-Forwarded-For` gönderilen 11 hatalı girişte IP limiti yine devreye girdi (H-3). Backend portu LAN IP'sinden erişilemedi, `127.0.0.1` üzerinden erişilebildi. CI'a proxy profilinin Compose yapılandırması ve `caddy validate` kontrolü eklendi.
+- **Doğrulanmadı:** Gerçek bir alan adında Let's Encrypt'ten sertifika alınması (internete açık bir sunucu ve DNS kaydı gerektiriyor) ve tarayıcıda proxy üzerinden tıklayarak kullanım.
+- **Kalan açık bulgular:** M-1, M-2, M-3, M-4, M-6, M-7 ve M-8 (orta seviye). Go-live kararını yeniden değerlendirmeden önce ürün eksikleri (görev düzenleme/silme, şifremi unuttum) ve satış paketi tamamlanacak.
+
+---
+
+# 28 Kasım 2026 — Ürün eksikleri: görev düzenleme/silme ve şifremi unuttum
+
+- **Görev silme:** `DELETE /workspaces/:id/tasks/:taskId` (Viewer hariç; Viewer'ın düzenleme yetkisi de yok). Silme soft delete olarak yapılıyor: Satır `deletedAt` ile işaretleniyor ve hiçbir API'de dönmüyor. Görev geçmişi ve risk modeli için satır korunuyor; labeller son tarihten önce kaldırılan görevi eğitimden zaten çıkarıyor. İşlem audit'e `TASK_DELETED` olarak yazılıyor ve Activity'de görünüyor.
+- **Görev düzenleme:** API zaten destekliyordu. Web görev panelinde "Edit" formu (başlık, açıklama, öncelik, atanan kişi, son tarih) ve "Delete task" butonu eklendi. Android'de görev detayında Edit ve Delete var; düzenleme, görev oluşturma formunu kullanıyor. Yalnızca değişen alanlar sürüm kontrolüyle (CAS) gönderiliyor; atanan kişi ve son tarih açık `null` ile temizlenebiliyor. Android'de bunun için Gson yerine `JSONObject` kullanıldı, çünkü Gson `null` değerleri JSON'a yazmıyor.
+- **Şifremi unuttum:** Yeni `PasswordResetToken` tablosu (migration `20261128120000_password_reset_tokens`). Token yalnızca hash olarak saklanıyor, tek kullanımlık ve 1 saat geçerli; yeni istek eski bağlantıları geçersiz kılıyor. İstek endpoint'i her adres için aynı yanıtı veriyor; adres başına saatte en fazla 5 e-posta gidiyor. Onay, şifre değiştirmeyle aynı kullanıcı kilidi altında token'ı atomik olarak kullanıyor ve tüm oturumları kapatıyor. SMTP yoksa yönetici `npm run user:reset-link -- <email>` ile bağlantı üretebiliyor. Web'de `/forgot-password` ve `/reset-password` sayfaları ile giriş ekranında "Forgot password?" bağlantısı, Android'de giriş ekranında şifre sıfırlama modu eklendi.
+- **Doğrulama:** backend E2E'ye silme (soft delete, 404, başka workspace'te silme denemesi) ve 6 şifre sıfırlama senaryosu eklendi. Senaryolar: aynı yanıt; yeni şifre ve oturumların kapanması; tek kullanım; eski bağlantının geçersizleşmesi; süresi dolmuş ya da bilinmeyen bağlantı; e-posta kotası; şifre kuralları. Yönetici komutu derlenmiş halde test veritabanında çalıştırıldı (başarı, bulunamayan hesap, kullanım mesajı). Android'de düzenleme isteğinin JSON gövdesi için 4, tarih dönüşümü için 1 birim testi eklendi.
+
+---
+
+# 28 Kasım 2026 — Ürün eksikleri: profil, proje ve workspace ayarları, board araması
+
+- **API:** `PATCH /users/me` (ad; yanıt yalnızca id, e-posta, ad ve avatar), `PATCH /workspaces/:id/projects/:projectId` (ad ve açıklama; Owner/Admin), `PATCH /workspaces/:id` artık adı da değiştiriyor (en fazla 100 karakter; slug değişmiyor). Görev listesine sunucu tarafında `q` (başlıkta, büyük/küçük harf duyarsız), `assigneeId` ve `priority` filtreleri eklendi. Filtreler bilerek sunucuda: Sayfalı bir listede tarayıcıda filtrelemek yalnızca yüklenmiş görevleri tarardı.
+- **Web:** Board'da arama ve filtre araç çubuğu (yazmayı bıraktıktan 300 ms sonra uygulanıyor), Owner/Admin için proje ayarları penceresi (ad, açıklama, projeyi silme), workspace ayarları sayfası (ad, saat dilimi; menüde yalnızca Owner/Admin'e görünüyor) ve hesap ayarlarında Profile sekmesi. Bu sırada iki hata düzeltildi: filtre değişiminde seçili projenin ilk projeye sıfırlanması (filtreler artık `ref` üzerinden okunuyor) ve iç içe açık pencerelerde Escape'in ikisini birden kapatması.
+- **Doğrulama:** E2E 11 suite / 75 test (filtreler, ad değiştirme, profil ve izolasyon senaryoları dahil). Yerel stack'te headless Chrome ile arama, görev düzenleme, proje ayarları, workspace ayarları, profil ve koyu temada görev paneli görsel olarak kontrol edildi. Not: Yeni `PasswordResetService` olay yayınladığı için `auth-session` ve `rate-limit-outage` testlerinin kendi kurduğu modüllere `EventEmitterModule` eklendi.
+- **Android'de yok (bilinçli kapsam):** Board araması, proje ve workspace ayarları web'de kaldı.
+
+---
+
+# 28 Kasım 2026 — Kalite: lint sıfır, kararsız test, yük testi, Lighthouse
+
+- **Backend lint:** 81 hata ve 25 uyarılık birikim sıfırlandı. Çoğu biçimlendirmeydi; ayrıca kullanılmayan bir yardımcı fonksiyon (`isUniqueConstraintViolation`) ve kullanılmayan import'lar silindi, tipsiz çağrılar düzeltildi. CI'daki engellemeyen lint adımı, `--max-warnings 0` ile zorunlu bir adıma dönüştürüldü.
+- **Kararsız `auth-session` testi:** Neden, supertest'in dinlemeyen bir uygulamada her istek için geçici sunucu açıp kapatmasıydı; paralel yük altında bağlantılar düşüyordu ("socket hang up"). Testler artık tek bir dinleyen sunucu kullanıyor (`app.listen(0, '127.0.0.1')`; aynı düzeltme iki spec dosyasına daha uygulandı). Paralel tam pakette hata oranı 10'da 3'ten 10'da 0'a indi.
+- **"Jest did not exit" uyarısı:** Yalnızca tüm E2E dosyaları birlikte çalışınca görülüyor. Testler 11,5 sn'de bitiyor, süreç 14 sn'de kapanıyor. `--detectOpenHandles` açık bir kaynak bulmadı; yavaş kapanan bir soket olduğu düşünülüyor. `forceExit` ile gizlenmedi; CI'ı etkilemiyor. Açık bir madde olarak kayıtlı.
+- **Yük testi (k6, `tools/loadtest/`):** Ayrı stack, 20.000 görev, kendi hesabı ve kendi istemci IP'si olan 50 eşzamanlı kullanıcı, 60 sn. Yanıt süreleri: board sütunu medyan 21 ms / p95 49 ms / p99 62 ms; görev detayı 14 / 34 / 41 ms; yorum ekleme 9 / 35 / 48 ms. Saniyede yaklaşık 80 istek; art arda iki çalıştırmada hata oranı %0. Hemen öncesindeki hatalı kurulumlu test turundan sonraki ilk çalıştırmada listelemenin %0,57'si başarısız oldu; bu yeniden üretilemedi. Ölçüm bir kapasite garantisi değil: kullanıcı başına limitler (dakikada 300 okuma, 120 yazma) tek bir hesabın hızını sınırlıyor.
+- **Lighthouse 12.2.1 (mobil simülasyon):** `/login` ve `/forgot-password` sayfalarında erişilebilirlik 100, en iyi uygulamalar 100. Performans sıcak ölçümde `/login` için 98–100 (LCP 1,5–2,5 sn, TBT 10 ms, CLS 0), `/forgot-password` için 98. İlk (soğuk) ölçümde `/login` 86 puan aldı (TBT 480 ms). Giriş gerektiren sayfalar Lighthouse ile ölçülmedi.
+
+---
+
+# 28 Kasım 2026 — Kalan güvenlik bulgularının kapatılması
+
+Ürün sahibinin isteği: "Hiçbir güvenlik açığı kalmasın." Bekleyen kararlarda güvenli seçenek uygulandı; değerler ayarlanabilir bırakıldı.
+
+| Bulgu | Önceki durum | Yapılan |
+|---|---|---|
+| Çıkış sonrası erişim token'ı | 15 dk boyunca geçerli kalıyordu | Erişim token'ı oturum kimliğini (`sid`) taşıyor; her istekte oturumun açık olduğu kontrol ediliyor. Çıkış, reuse tespiti ve şifre değişikliği token'ı anında geçersiz kılıyor (unit + E2E). |
+| M-3 (karar 15) | Oturum ailelerinin mutlak ömrü yoktu | `SESSION_MAX_AGE_DAYS`, varsayılan 90 gün. Yenilenen token'ın son kullanma tarihi bu sınırı geçemiyor. Migration `20261128140000_session_absolute_lifetime` mevcut satırları ailenin en eski token'ına göre dolduruyor (yerelde doğrulandı). |
+| M-4 (karar 16) | Reuse tolerans süresi 30 sn | 10 sn. |
+| M-1 (karar 12) | Redis kesintisinde yenileme ve çıkış `503` veriyordu | Yenileme ve çıkış Redis yokken çalışıyor (limitler korunuyor, kesinti durumunda izin veriliyor ve loglanıyor). Giriş, kayıt, şifre işlemleri ve davetler fail-closed. Kesinti E2E testine senaryo eklendi. |
+| M-2 | Paket kaybında istek başına yaklaşık 3,5 sn ek gecikme | Devre kesici: Hatadan sonra 5 sn boyunca Redis'e gidilmiyor (unit test). |
+| M-6 | `REDIS_PASSWORD` boş olabiliyordu | Production'da zorunlu; backend parola olmadan açılmıyor. CI rastgele bir değer üretiyor. |
+| M-7 | NAT arkasındaki ofisler login için IP başına 10/dk sınırı paylaşıyordu | Giriş için IP başına 30/dk. Tahmin saldırılarına karşı asıl koruma, H-4'teki başarısız giriş limitleri. |
+| M-8 | CLI, unutulmuş `prisma7.config.ts` dosyasını yüklüyordu | Dosya silindi; CLI `prisma.config.ts`'i yüklüyor (doğrulandı). |
+| ML servisi | Yönetim endpoint'leri yalnızca iç ağa güveniyordu | `ML_SERVICE_TOKEN` zorunlu; `/health` dışındaki her çağrı Bearer token gerektiriyor (sabit sürede karşılaştırma). Token eksik, kısa ya da örnek değerse servis açılmıyor (pytest). |
+| Davet bağlantısı | Bağlantıyı elinde tutan herkes katılabiliyordu | Yalnızca davet edilen e-postaya sahip hesap kabul edebiliyor (`INVITATION_EMAIL_MISMATCH`). Kurban adına önceden açılmış bir hesap, e-postayla gönderilen bağlantıya ulaşamıyor (unit + E2E). |
+| Bağımlılıklar | Backend geliştirme paketlerinde 25, frontend'de 7 orta seviye bulgu | `npm audit fix` uygulandı ve `glob`/`minimatch` için yamalı sürümlere `overrides` eklendi; backend ve frontend `npm audit` sonucu 0 (geliştirme paketleri dahil). ML `pip-audit`: bilinen açık yok. |
+| Konteynerler | Root dışı kullanıcıyla çalışıyorlardı | Ek olarak `no-new-privileges` ve tüm yetkilerin kaldırılması (backend, frontend, ML, migrate; Caddy'de yalnızca `NET_BIND_SERVICE`). |
+| Sızmış `.env` | Herkese açık depo geçmişinde `POSTGRES_PASSWORD`, `JWT_SECRET`, `REDIS_PASSWORD` duruyor | Bu değerleri hâlâ kullanan yerel `backend/.env` dosyasındaki `JWT_SECRET` ve `REDIS_PASSWORD` değiştirildi (dosya git dışında). **Ürün sahibinin yapması gereken:** Depoyu gizli yapmak ve o değerleri kullanmış her ortamda onları değiştirmek. |
+
+**Düzeltme (Kalite notu, aynı gün):** "Jest did not exit" için yazılan "tek tek çalıştırınca görülmüyor" ve "`--detectOpenHandles` açık bir kaynak bulmadı" tespitleri geçersizdi: O kontroller macOS'ta bulunmayan `timeout` komutuyla çalıştırılmıştı ve testler hiç koşmamıştı. Doğru inceleme: Uyarı yalnızca `rate-limit-outage.e2e-spec.ts` dosyasında çıkıyor. Uygulama kapandıktan sonra yalnızca stdout/stderr soketleri açık kalıyor; gecikmenin olası nedeni, testin kasıtlı olarak erişilemez bir porta bağlanan Redis istemcisinin 3 sn'lik bağlantı zaman aşımı sayacı (süreç toplam yaklaşık 3,0 sn sürüyor). Yalnızca bu kesinti testini etkiliyor; production'da ve CI sonucunda etkisi yok.
+
+**Kalan, bilinçli olarak kabul edilen sınırlamalar (açık değil):** Kayıtta e-posta doğrulaması yok (davet e-posta eşleşmesi ve şifre sıfırlamanın posta kutusu sahipliğini kanıtlaması bunu sınırlıyor). Çok sayıda IP'den 1 saatte 100 hatalı denemede hesabın girişi o saat sonuna kadar duraklıyor (mevcut oturumlar etkilenmiyor). Gerçek bir alan adında Let's Encrypt'ten sertifika alınması bu ortamda denenmedi.
+
+## 2026-11-28 — ML netleştirme: tahmin nedenleri ve etiketli demo workspace
+
+- **Tahmin nedenleri:** ML servisi her tahmin için en fazla 3 neden döndürüyor (`explain_rows`). Her özellik sırayla workspace'in eğitim medyanına çekiliyor; olasılıktaki düşüş o nedenin etkisi. Backend bunları sade İngilizce cümlelere çeviriyor (`risk-explanations.ts`); web ve Android "Main reasons" başlığıyla gösteriyor. LOW tahminlerde neden yok. Eski modeller yeniden eğitilene kadar neden göstermez.
+- **Terfi sonrası hemen tahmin:** yeni model aktif olunca workspace için `recompute-workspace` işi kuyruğa alınıyor; gece çalışmasını beklemek gerekmiyor.
+- **Demo workspace:** `npm run demo:create -- <e-posta>` / `npm run demo:remove -- <slug>`. 150 gün, yaklaşık 1.800 sentetik görev, 5 örnek kişi (devre dışı, `.invalid` adresli; giriş yapamaz), 2 proje. Gecikmenin nedenleri bilerek yerleştirildi: aşırı yüklü bir kişi, ertelenen teslim tarihleri, takılan görevler, acil işlerin daha hızlı bitmesi; hepsinde gürültü var. Model normal pipeline ve terfi kapılarından geçiyor. `Workspace.isDemo` (migration `20261128160000_workspace_demo_flag`) web ve Android'de bant ve rozet olarak gösteriliyor. Silinmiş workspace'ler artık listede çıkmıyor.
+- **Ölçümler:**
+  - Çevrimdışı, 5 tohum: hepsi terfi etti; PR-AUC kazancı LR baseline'a göre 0,10–0,13 ve güven aralığı sıfırın üstünde; karıştırılmış etiketlerde ROC-AUC yaklaşık 0,48.
+  - Yerel stack: oluşturma 2 sn. Eğitim çalışıp terfi etti; hemen sonra 71 açık görev değerlendirildi (32 HIGH, hepsi nedenli). `demo:remove` gerçek bir workspace'i reddetti.
+- **Testler:**
+  - Backend: lint 0, birim testleri 420/420 (yeni `demo-history.spec.ts`, risk-model recompute testi).
+  - ML: pytest 36 geçti.
+  - Web: tsc OK.
+  - Android: 19 test geçti, APK derlendi.
+
+## 2026-11-29 — Erken uyarılar (A): modelden bağımsız, ilk günden
+
+- **Ne:** Her açık ve teslim tarihi gelecekte olan görev için en fazla 3 kural tabanlı uyarı. Ekranda "Early warnings" başlığı ve "not a prediction" notuyla gösteriliyor. Kurallar:
+  - teslime 48 saatten az kaldı ve başlanmadı;
+  - teslime 72 saatten az kaldı ve atanan kimse yok;
+  - 7 gündür güncelleme yok;
+  - 5 gündür incelemede bekliyor;
+  - teslim tarihi en az 2 kez ertelendi;
+  - atanan kişinin en az 10 açık işi var.
+- **Nasıl:** Model için zaten hesaplanan özelliklerden türetiliyor (`risk-warnings.ts`); ek sorgu ya da zamanlayıcı yok. `RiskAssessment.warnings` sütunu eklendi (migration `20261129100000_risk_assessment_warnings`). Modeli olmayan görevlerde yalnızca uyarılar değişince yeni kayıt yazılıyor; tablo şişmiyor. Görev değişince ve her gece güncelleniyor.
+- **İstemciler:** Web ve Android'de kartta "N warning(s)" rozeti, detayda uyarı kutusu.
+- **Eşikler** şimdilik varsayılan. Public Jira Dataset (CC BY 4.0) doğrulamasından sonra ölçülerek ayarlanacak.
+- **Testler:**
+  - Backend: lint 0, birim testleri 426/426, E2E 78/78.
+  - Android: 21 test geçti, APK derlendi.
+  - Web: tsc OK, lint OK.
+- **Canlı deneme:** Modeli olmayan workspace'te "Due in 40 hours and nobody is assigned" uyarısı görev değişikliğinden sonra 1–2 saniyede geldi.
+- **Not:** Yerel denemede yalnızca backend ve frontend imajlarını yeniden derleyince `migrate` imajı eski kaldı ve sütun eklenmedi (500 hatası). Normal kurulum (`docker compose build` / `up --build`) etkilenmiyor. Güncelleme rehberinde "tüm imajları yeniden derleyin" diye belirtilmeli.
+
+## 2026-11-29 — Geçmişi içe aktarma (B): CSV
+
+- **Ne:** Ayarlar → "Import tasks". Proje seçilir, CSV yüklenir. Önce ön izleme gelir (aktarılacak, atlanacak satırlar ve nedenleri, üye olmayan e-postalar), içe aktarma onaydan sonra yapılır. API: `POST /workspaces/:id/imports/tasks` (multipart `file` + `projectId`, `?dryRun=true`).
+- **Geçmiş:** Dosyadaki oluşturma, başlama ve bitiş tarihleri görevin olay geçmişine dönüşüyor (yeni olay kaynağı `IMPORT`, migration `20261129120000`). Dosyada olmayan değişiklikler (erteleme, yeniden atama, yorum) uydurulmuyor. Yeterli geçmişi olan ekip modelini hemen eğitebiliyor; aktarmadan sonra uyarı/tahmin hesabı ve hazırlık kontrolü kuyruğa alınıyor.
+- **Güvenlik ve sınırlar:** Yalnızca sahip ve yöneticiler aktarabiliyor. En fazla 5.000 satır ve 2 MB. Tek işlemde ya hepsi yazılıyor ya hiçbiri. Aktarma denetim kaydına geçiyor (`TASKS_IMPORTED`). Üye olmayan e-postalar atanmamış olarak geliyor, kimse eklenmiyor. Tarihler yalnızca ISO biçiminde kabul ediliyor (03/04 gibi belirsiz biçimler reddediliyor).
+- **Ortak kod:** Geçmiş yazıcısı (`imports/write-history.ts`) demo komutuyla ortak; demo da artık bunu kullanıyor.
+- **Testler:**
+  - Birim: CSV ayrıştırıcı ve aktarma planı, 7 test.
+  - E2E (gerçek PostgreSQL): ön izleme, aktarma ve geçmişin yeniden oynatılması, yetki, hatalı dosya; 4 test.
+  - Backend toplam: birim testleri 433/433, E2E 82/82, lint 0.
+  - Web: tsc OK.
+- **Canlı deneme:** 4 satır; 1 hatalı satır doğru raporlandı, 3 görev aktarıldı ve uyarılar birkaç saniyede geldi.
+
+## 2026-11-29 — Gerçek veride doğrulama (Public Jira Dataset kaynakları)
+
+- **Veri:** 4 açık Jira sunucusundan teslim tarihli 13.286 kayıt (Apache 8.780, Atlassian 3.499, MariaDB 568, MongoDB 439). Zenodo arşivi seçmeli indirmeye uygun olmadığından kaynaklar doğrudan filtreli sorgulandı. Kişiler tuzlu özetle anonimleştirildi, metinler saklanmadı. Araçlar ve tekrarlanabilir yöntem: `tools/validation/`.
+- **Hazırlık:** 354 projenin hiçbiri ürün eşiklerini geçmiyor; açık kaynakta teslim tarihi çok seyrek.
+- **Model (araştırma ayarı):** 13 proje ve 4 birleştirilmiş kaynakta terfi yok.
+  - 5 projede model iki baseline'dan da yüksek PR-AUC aldı, ama kazanç güven aralığıyla doğrulanamadı ya da kalibrasyon tutmadı.
+  - 3 projede model lojistik regresyondan kötüydü.
+  - Kalanlarda sızıntısız ayrımdan sonra yeterli görev kalmadı.
+- **Yorum:** Veri tipik bir ekibe benzemiyor (gecikme oranı genelde %71, proje bazında %10–100; toplu taşımalar), bu yüzden ticari ekipler için doğruluk iddiası ne kanıtlanıyor ne çürütülüyor. Kapı doğrulayamadığı her modeli reddetti; yani hiçbir doğrulanmamış tahmin gösterilmezdi.
+- **Uyarı kuralları ölçümle güncellendi** (447.955 günlük anlık kayıt, 9.202 görev):
+  - Korundu: "başlanmadı / 48 saat", "atanan yok / 72 saat", "7 gün güncelleme yok".
+  - İnceleme süresi eşiği 5 günden 10 güne çıkarıldı.
+  - "2+ erteleme" ve "10+ açık iş" kaldırıldı; gecikmeyle ilişkileri yok.
+- **Bir hata yakalandı (yayımlanmadan):** İlk değerlendirmede test penceresini zamana göre seçmiştim; görev sayısına göre seçilecek şekilde düzeltildi.
+- **Lisans notu:** Satış paketindeki üçüncü taraf bildirimlerine veri seti atfı eklenmeli (CC BY 4.0). Veri ürüne konmuyor.
