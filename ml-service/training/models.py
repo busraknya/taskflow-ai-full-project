@@ -107,6 +107,7 @@ class ModelBundle:
         workspace_id: str,
         thresholds: Dict[str, float],
         calibrated: bool,
+        reference: Optional[Dict[str, float]] = None,
     ):
         self.estimator = estimator
         self.calibrator = calibrator
@@ -116,9 +117,59 @@ class ModelBundle:
         self.workspace_id = workspace_id
         self.thresholds = dict(thresholds)
         self.calibrated = bool(calibrated)
+        # Median of each feature on the training rows: the "typical task"
+        # used to explain predictions (see explain_rows). None for bundles
+        # trained before explanations existed; they return no factors.
+        self.reference = dict(reference) if reference else None
         self.sklearn_version = sklearn.__version__
 
     def predict_proba(self, X):
         raw = self.estimator.raw(np.asarray(X, dtype=float))
         p = self.calibrator.transform(raw) if self.calibrator else raw
         return np.column_stack([1 - p, p])
+
+
+# A factor is reported only if moving it to its typical value lowers the
+# predicted probability by at least this much (absolute).
+MIN_FACTOR_EFFECT = 0.01
+MAX_FACTORS = 3
+
+
+def explain_rows(bundle, X, probabilities):
+    """
+    Local, model-agnostic explanation of each prediction: every feature is
+    set, one at a time, to its typical (training median) value and the drop
+    in predicted probability is measured. The features whose real value
+    raises the risk most are returned, strongest first. The numbers come
+    from the model itself; nothing is invented.
+    """
+    reference = getattr(bundle, "reference", None)
+    X = np.asarray(X, dtype=float)
+    if not reference or len(X) == 0:
+        return [[] for _ in range(len(X))]
+    names = bundle.feature_names
+    ref = np.array([reference[name] for name in names], dtype=float)
+    n_rows, n_features = X.shape
+    # One batch: for each row, n_features copies with a single feature reset.
+    perturbed = np.repeat(X, n_features, axis=0)
+    idx = np.arange(n_rows * n_features)
+    perturbed[idx, np.tile(np.arange(n_features), n_rows)] = np.tile(ref, n_rows)
+    p_reset = np.asarray(bundle.predict_proba(perturbed))[:, -1].reshape(n_rows, n_features)
+    effects = np.asarray(probabilities, dtype=float).reshape(-1, 1) - p_reset
+    explanations = []
+    for i in range(n_rows):
+        order = np.argsort(-effects[i])
+        factors = []
+        for j in order[:MAX_FACTORS]:
+            if effects[i, j] < MIN_FACTOR_EFFECT or X[i, j] == ref[j]:
+                break
+            factors.append(
+                {
+                    "feature": names[j],
+                    "value": float(X[i, j]),
+                    "typical": float(ref[j]),
+                    "effect": round(float(effects[i, j]), 4),
+                }
+            )
+        explanations.append(factors)
+    return explanations

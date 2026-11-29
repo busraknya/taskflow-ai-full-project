@@ -232,5 +232,6 @@ def train_workspace_model(
         workspace_id=workspace_id,
         thresholds=thresholds,
         calibrated=calibrated,
+        reference={name: float(v) for name, v in zip(feature_names, np.median(fit.X, axis=0))},
     )
     return report, bundle

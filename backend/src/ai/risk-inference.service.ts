@@ -18,6 +18,8 @@ import {
   NO_MODEL_VERSION,
   RETIRED_RISK_MODEL_VERSIONS,
 } from './risk-assessment.queue';
+import { explainFactors } from './risk-explanations';
+import { sameWarnings, taskWarnings, TaskWarning } from './risk-warnings';
 
 const MODEL_LEVELS = new Set(['LOW', 'MEDIUM', 'HIGH']);
 
@@ -29,6 +31,8 @@ export interface RiskAssessmentSummary {
   modelUnavailable: boolean;
   /** Earlier predictions withdrawn with an UNAVAILABLE row. */
   withdrawn: number;
+  /** Tasks whose stored early warnings changed. */
+  warningsUpdated: number;
 }
 
 /**
@@ -58,6 +62,7 @@ export class RiskInferenceService {
       ineligible: {},
       modelUnavailable: false,
       withdrawn: 0,
+      warningsUpdated: 0,
     };
     const workspace = await this.prisma.workspace.findFirst({
       where: { id: workspaceId, deletedAt: null },
@@ -112,6 +117,7 @@ export class RiskInferenceService {
 
     const items: RiskPredictionItem[] = [];
     const reasons = new Map<string, string>();
+    const warnings = new Map<string, TaskWarning[]>();
     for (const task of candidates) {
       const result = buildFeatures(timelines.get(task.id)!, now, {
         timeZone: workspace.timezone,
@@ -119,6 +125,7 @@ export class RiskInferenceService {
       });
       if (result.ok) {
         items.push({ taskId: task.id, features: result.features });
+        warnings.set(task.id, taskWarnings(result.features));
       } else {
         reasons.set(task.id, result.reason);
         summary.ineligible[result.reason] =
@@ -151,44 +158,62 @@ export class RiskInferenceService {
           taskId: result.taskId,
           riskLevel: result.riskLevel,
           riskScore: result.probability,
-          factors: [],
+          // Validated and put into words here; older models send none.
+          factors: explainFactors(
+            result.factors,
+          ) as unknown as Prisma.InputJsonValue,
           modelVersion: batch.modelVersion,
           featureSpecVersion: FEATURE_SPEC_VERSION,
           featureSnapshot: features,
+          warnings: (warnings.get(result.taskId) ??
+            []) as unknown as Prisma.InputJsonValue,
         });
       }
     }
     summary.predicted = predicted.size;
 
-    // Withdraw earlier predictions that no longer apply so clients never show
-    // a stale level (e.g. the task became overdue or the model was removed).
+    // Tasks without a new prediction get an UNAVAILABLE row when an earlier
+    // prediction no longer applies (clients never show a stale level) or when
+    // their early warnings changed. Unchanged tasks get no row.
     const unpredicted = candidates
       .map((t) => t.id)
       .filter((id) => !predicted.has(id));
     if (unpredicted.length > 0) {
-      const latest = await this.prisma.riskAssessment.findMany({
-        where: {
-          taskId: { in: unpredicted },
-          modelVersion: { notIn: RETIRED_RISK_MODEL_VERSIONS },
-        },
-        orderBy: [{ taskId: 'asc' }, { computedAt: 'desc' }],
-        distinct: ['taskId'],
-        select: { taskId: true, riskLevel: true },
-      });
-      for (const assessment of latest) {
-        if (!MODEL_LEVELS.has(assessment.riskLevel)) continue;
+      const latest = new Map(
+        (
+          await this.prisma.riskAssessment.findMany({
+            where: {
+              taskId: { in: unpredicted },
+              modelVersion: { notIn: RETIRED_RISK_MODEL_VERSIONS },
+            },
+            orderBy: [{ taskId: 'asc' }, { computedAt: 'desc' }],
+            distinct: ['taskId'],
+            select: { taskId: true, riskLevel: true, warnings: true },
+          })
+        ).map((a) => [a.taskId, a]),
+      );
+      for (const taskId of unpredicted) {
+        const previous = latest.get(taskId);
+        const current = warnings.get(taskId) ?? [];
+        const withdraw = !!previous && MODEL_LEVELS.has(previous.riskLevel);
+        const changed = previous
+          ? !sameWarnings(previous.warnings, current)
+          : current.length > 0;
+        if (!withdraw && !changed) continue;
         rows.push({
-          taskId: assessment.taskId,
+          taskId,
           riskLevel: 'UNAVAILABLE',
           riskScore: null,
           factors: [],
+          warnings: current as unknown as Prisma.InputJsonValue,
           modelVersion: NO_MODEL_VERSION,
           featureSpecVersion: FEATURE_SPEC_VERSION,
           reason:
-            reasons.get(assessment.taskId) ??
+            reasons.get(taskId) ??
             (modelAllowed ? 'model-unavailable' : 'training-disabled'),
         });
-        summary.withdrawn += 1;
+        if (withdraw) summary.withdrawn += 1;
+        if (changed) summary.warningsUpdated += 1;
       }
     }
 

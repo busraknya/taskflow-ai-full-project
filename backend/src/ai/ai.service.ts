@@ -20,6 +20,8 @@ export interface RiskBatchPrediction {
     riskLevel: 'LOW' | 'MEDIUM' | 'HIGH';
     /** Calibrated probability of missing the deadline; null if not calibrated. */
     probability: number | null;
+    /** Features that raised this task's risk most (empty for LOW). */
+    factors?: unknown;
   }>;
 }
 

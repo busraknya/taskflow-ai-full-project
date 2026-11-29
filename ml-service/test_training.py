@@ -7,6 +7,8 @@ import pytest
 import sklearn
 from fastapi.testclient import TestClient
 
+from conftest import AUTH_HEADERS
+
 import main
 from synthetic_data import synthetic_rows
 from training.cli import train
@@ -67,6 +69,10 @@ def test_hidden_signal_is_learned_and_promoted(signal_result):
     assert report["comparison"]["vsBaseline"]["lower"] > 0
     assert 0 < report["thresholds"]["medium"] <= report["thresholds"]["high"] < 1
     assert bundle.workspace_id == WS and main.validate_model(bundle) is None
+    # Promoted bundles carry the typical value of every feature, which the
+    # service uses to explain predictions.
+    assert bundle.reference is not None
+    assert set(bundle.reference) == set(bundle.feature_names)
     # The planted drivers are among the most important features.
     top = list(report["featureImportance"])[:4]
     assert {"assignee_open_tasks", "postpone_count"} & set(top)
@@ -203,7 +209,7 @@ def test_service_serves_each_workspace_its_own_active_model(monkeypatch, tmp_pat
     registry = ModelRegistry(str(tmp_path))
     monkeypatch.setattr(main, "registry", registry)
     monkeypatch.setattr(main, "_model_cache", {})
-    client = TestClient(main.app)
+    client = TestClient(main.app, headers=AUTH_HEADERS)
     features = {name: float(v) for name, v in signal_rows[0]["features"].items()}
     body = lambda ws: {"workspaceId": ws, "featureSpecVersion": main.FEATURE_SPEC_VERSION, "features": features}  # noqa: E731
 

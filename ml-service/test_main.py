@@ -5,11 +5,13 @@ import pytest
 import sklearn
 from fastapi.testclient import TestClient
 
+from conftest import AUTH_HEADERS
+
 import main
 from main import app
 from training.registry import ModelRegistry, new_model_id
 
-client = TestClient(app)
+client = TestClient(app, headers=AUTH_HEADERS)
 
 FEATURES = {name: 1.0 for name in main.FEATURE_NAMES}
 VERSION = main.FEATURE_SPEC_VERSION
@@ -121,9 +123,9 @@ def test_batch_uses_model_thresholds_and_keeps_task_ids(isolated_registry):
     assert response.json() == {
         "modelVersion": bundle.model_version,
         "results": [
-            {"taskId": "a", "riskLevel": "LOW", "probability": 0.1},
-            {"taskId": "b", "riskLevel": "MEDIUM", "probability": 0.45},
-            {"taskId": "c", "riskLevel": "HIGH", "probability": 0.9},
+            {"taskId": "a", "riskLevel": "LOW", "probability": 0.1, "factors": []},
+            {"taskId": "b", "riskLevel": "MEDIUM", "probability": 0.45, "factors": []},
+            {"taskId": "c", "riskLevel": "HIGH", "probability": 0.9, "factors": []},
         ],
     }
     assert client.get("/health").json()["model_loaded"] is True
@@ -131,7 +133,7 @@ def test_batch_uses_model_thresholds_and_keeps_task_ids(isolated_registry):
 
 def test_uncalibrated_model_never_returns_a_probability(isolated_registry):
     bundle = activate(isolated_registry, StubModel([0.9], calibrated=False))
-    assert single().json() == {"modelVersion": bundle.model_version, "riskLevel": "HIGH", "probability": None}
+    assert single().json() == {"modelVersion": bundle.model_version, "riskLevel": "HIGH", "probability": None, "factors": []}
 
 
 def test_a_model_for_another_workspace_is_never_used(isolated_registry):

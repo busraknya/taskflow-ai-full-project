@@ -40,6 +40,22 @@ Synthetic data with a planted signal, with pure noise, and with a planted leakin
 - Noise was never promoted (0/10 at every data size tried). The planted leak was always rejected (10/10).
 - A real, moderate signal was promoted in 2/10 runs with about 140 test-period tasks, 9/10 with about 270, and 10/10 with about 390. With few test tasks the confidence-interval requirement is deliberately conservative: a workspace needs a reasonably large recent period before a model can be activated.
 
+## Explanations
+
+Each prediction returns up to three factors: the features whose actual value raises the predicted probability most compared with the workspace's typical task. The typical value of every feature is its median on the model's training rows, stored with the model. For each task every feature is set to that value in turn, and the drop in predicted probability is the factor's effect; factors below 0.01 are omitted, and LOW predictions carry none. This is a local, model-agnostic attribution of the deployed model (including calibration), not a causal claim: it says what drove this model's estimate, not why a task will be late. Bundles trained before explanations existed have no typical values and return no factors.
+
+## Demo data workspace
+
+`npm run demo:create` generates about five months of synthetic task history (roughly 1,800 tasks, five assignees, two projects) with planted, realistic drivers of delay: one overloaded assignee, postponed due dates, stalled tasks and faster urgent work, all with noise. The workspace then trains through the unchanged pipeline and promotion gate. In offline checks on five generator seeds the candidate was promoted every time (PR-AUC 0.10–0.13 above the logistic-regression baseline, each with a confidence interval above zero, shuffled-label ROC-AUC near 0.5, no single dominant feature). This only shows that the pipeline learns a planted signal; the demo model is never presented as evidence of accuracy on real work, and the workspace is labelled as demo data in every client.
+
+## Validation on real issue histories (2026-11-29)
+
+The unchanged pipeline was run on 9,202 due-dated issues with full change history from four public Jira servers (the sources of the Public Jira Dataset, Montgomery, Lüders & Maalej, MSR 2022; CC BY 4.0). Method, data handling and full results: `tools/validation/README.md`.
+
+- **Readiness:** none of 354 projects passes; open-source due dates are far too sparse (no project near 250 due-dated tasks in 30 days).
+- **Research setting** (last quarter of tasks as test period, all gates unchanged): 13 projects and 4 pooled sources, **no promotion**. In 5 projects the candidate's PR-AUC exceeded both baselines (e.g. 0.88 vs 0.80, 0.95 vs 0.79) without a confirmed bootstrap gain or with failed calibration; in 3 it was worse than logistic regression; the rest had too few tasks after the leak-free split.
+- **Interpretation:** this data is unlike a working team's (71% of due-dated issues ended late, 10–100% by project; bulk migrations), so it neither demonstrates nor rules out accuracy for commercial teams. It does show the gate behaving as intended on noisy real data: nothing it could not confirm would have been shown. No accuracy claim is made for real-world use until a workspace's own model passes its gate.
+
 ## Planned approach
 
 Risk models will be trained on each workspace's own task history, inside the customer's installation, only after a workspace administrator enables training and the workspace has enough usable history. A newly trained model becomes active only after it is evaluated on a later, unseen period and outperforms a simple baseline. Customer data is never sent to an external service and never mixed between workspaces.
