@@ -4,6 +4,8 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { applySecurityHeaders } from './common/security/security-headers';
 import cookieParser from 'cookie-parser';
+import { sessionMaxAgeMs } from './auth/refresh-token.util';
+import type { Express } from 'express';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -29,7 +31,21 @@ async function bootstrap() {
   ) {
     throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 10.');
   }
-  app.getHttpAdapter().getInstance().set('trust proxy', trustProxyHops);
+  (app.getHttpAdapter().getInstance() as Express).set(
+    'trust proxy',
+    trustProxyHops,
+  );
+
+  // Fail at startup, not on the first sign-in, if the setting is invalid.
+  sessionMaxAgeMs();
+  // Redis holds rate-limit counters and job data; never run it open in
+  // production (go_live M-6).
+  if (
+    process.env.NODE_ENV === 'production' &&
+    !process.env.REDIS_PASSWORD?.trim()
+  ) {
+    throw new Error('REDIS_PASSWORD must be set in production.');
+  }
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalFilters(new HttpExceptionFilter());
@@ -46,4 +62,4 @@ async function bootstrap() {
   await app.listen(port, '0.0.0.0');
 }
 
-bootstrap();
+void bootstrap();

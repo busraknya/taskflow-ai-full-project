@@ -1,10 +1,17 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { loginFailureKeys } from './login-attempts';
 import { RATE_LIMITS } from './rate-limit.policies';
 import { RateLimitService } from './rate-limit.service';
 import {
   clientIpHash,
-  sha256Prefix,
+  ThrottledWarning,
   throwTooManyRequests,
 } from './rate-limit.util';
 
@@ -15,6 +22,19 @@ type AuthRatePolicy = {
 
 const DEFAULT_POLICY: AuthRatePolicy = { limit: 10, windowSeconds: 60 };
 const REFRESH_POLICY: AuthRatePolicy = { limit: 30, windowSeconds: 60 };
+/**
+ * Login per IP is looser than other auth routes: offices behind one NAT
+ * address share it (go_live M-7). Guessing is bounded by the failed-login
+ * limits per (IP, account) and per account below.
+ */
+const LOGIN_POLICY: AuthRatePolicy = { limit: 30, windowSeconds: 60 };
+
+/**
+ * Refresh and logout keep working while Redis is down (go_live M-1): their
+ * 256-bit tokens cannot be guessed, and people must always be able to keep
+ * or end a session. Credential routes (login, register, resets) fail closed.
+ */
+const FAIL_OPEN_ROUTE_SUFFIXES = ['refresh', 'logout'];
 
 const AUTH_LIMIT_MESSAGE =
   'Too many authentication attempts. Please try again later.';
@@ -24,13 +44,18 @@ const AUTH_LIMIT_MESSAGE =
  * All checks fail closed: RateLimitService throws 503 if Redis is down.
  *
  * - Per client IP and route (unchanged policy: 10/min, refresh 30/min).
- * - Login routes (web and mobile) additionally count attempts per account
- *   (normalized email) so distributed brute force from many IPs is bounded.
- *   Trade-off: an attacker can temporarily lock an account's login for at
- *   most one window; the limit is deliberately generous.
+ * - Login routes (web and mobile) are also refused while too many *failed*
+ *   logins were recorded for this (IP, account) pair or, with a much higher
+ *   ceiling, for the account from all sources. Failures are recorded by
+ *   LoginAttemptsInterceptor after the credentials were checked, so an
+ *   attacker elsewhere cannot lock out the real user with a few attempts.
  */
 @Injectable()
 export class AuthRateLimitGuard implements CanActivate {
+  private readonly outage = new ThrottledWarning(
+    new Logger(AuthRateLimitGuard.name),
+  );
+
   constructor(private readonly rateLimit: RateLimitService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -40,7 +65,9 @@ export class AuthRateLimitGuard implements CanActivate {
     const routePath = route?.path;
     const policy = routePath?.endsWith('refresh')
       ? REFRESH_POLICY
-      : DEFAULT_POLICY;
+      : routePath?.endsWith('login')
+        ? LOGIN_POLICY
+        : DEFAULT_POLICY;
 
     // Express resolves request.ip using TRUST_PROXY_HOPS configured at bootstrap.
     const routeKey = `${request.method}:${request.baseUrl}:${String(
@@ -48,11 +75,25 @@ export class AuthRateLimitGuard implements CanActivate {
     )}`;
     const key = `rate-limit:auth:${clientIpHash(request)}:${routeKey}`;
 
-    const result = await this.rateLimit.consume(
-      key,
-      policy.limit,
-      policy.windowSeconds,
+    const failOpen = FAIL_OPEN_ROUTE_SUFFIXES.some((suffix) =>
+      routePath?.endsWith(suffix),
     );
+    let result;
+    try {
+      result = await this.rateLimit.consume(
+        key,
+        policy.limit,
+        policy.windowSeconds,
+      );
+    } catch (error) {
+      if (!failOpen || !(error instanceof ServiceUnavailableException)) {
+        throw error;
+      }
+      this.outage.log(
+        'Rate limiter unavailable; allowing refresh/logout without a limit.',
+      );
+      return true;
+    }
 
     response.setHeader('X-RateLimit-Limit', String(result.limit));
     response.setHeader('X-RateLimit-Remaining', String(result.remaining));
@@ -62,29 +103,28 @@ export class AuthRateLimitGuard implements CanActivate {
     }
 
     if (routePath?.endsWith('login')) {
-      await this.enforceAccountLimit(request, response);
+      await this.enforceLoginFailures(request, response);
     }
 
     return true;
   }
 
-  private async enforceAccountLimit(
+  private async enforceLoginFailures(
     request: Request,
     response: Response,
   ): Promise<void> {
-    const body = request.body as { email?: unknown } | undefined;
-    const email = body?.email;
-    // Invalid bodies are rejected by validation; there is no account to count.
-    if (typeof email !== 'string' || email.trim() === '') return;
+    const keys = loginFailureKeys(request);
+    // Invalid bodies are rejected by validation; there is no account to check.
+    if (!keys) return;
 
-    const { limit, windowSeconds } = RATE_LIMITS.loginAccount;
-    const result = await this.rateLimit.consume(
-      `rate-limit:auth-account:${sha256Prefix(email.trim().toLowerCase())}`,
-      limit,
-      windowSeconds,
-    );
-    if (!result.allowed) {
-      throwTooManyRequests(response, result, AUTH_LIMIT_MESSAGE);
+    for (const [key, { limit }] of [
+      [keys.source, RATE_LIMITS.loginFailuresPerSource],
+      [keys.account, RATE_LIMITS.loginFailuresPerAccount],
+    ] as const) {
+      const result = await this.rateLimit.peek(key, limit);
+      if (!result.allowed) {
+        throwTooManyRequests(response, result, AUTH_LIMIT_MESSAGE);
+      }
     }
   }
 }

@@ -15,6 +15,11 @@ import { RateLimitService } from '../src/common/rate-limit/rate-limit.service';
 import { PrismaModule } from '../src/prisma/prisma.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { UsersModule } from '../src/users/users.module';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import {
+  generateRefreshToken,
+  hashRefreshToken,
+} from '../src/auth/refresh-token.util';
 
 /**
  * SEC-02 failure policy with the rate limiter's Redis unreachable (a closed
@@ -32,6 +37,8 @@ describeWithDb('Rate limiter outage policy (SEC-02)', () => {
   let limiter: RateLimitService;
   const email = `sec02-outage-${randomUUID()}@example.test`;
   let userId: string;
+  const sessionId = randomUUID();
+  const refreshToken = generateRefreshToken();
 
   beforeAll(async () => {
     // Build the limiter against a port nothing listens on.
@@ -49,6 +56,7 @@ describeWithDb('Rate limiter outage policy (SEC-02)', () => {
       imports: [
         ConfigModule.forRoot({ isGlobal: true }),
         PrismaModule,
+        EventEmitterModule.forRoot(),
         RateLimitModule,
         AuthModule,
         UsersModule,
@@ -81,6 +89,15 @@ describeWithDb('Rate limiter outage policy (SEC-02)', () => {
       },
     });
     userId = user.id;
+    // A real session row: access tokens are valid only while it is active.
+    await prisma.refreshToken.create({
+      data: {
+        userId,
+        familyId: sessionId,
+        tokenHash: hashRefreshToken(refreshToken),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    });
   });
 
   afterAll(async () => {
@@ -92,7 +109,10 @@ describeWithDb('Rate limiter outage policy (SEC-02)', () => {
   // Login is unavailable while Redis is down, so mint an access token the
   // same way the service does.
   const accessToken = () =>
-    jwt.sign({ sub: userId, email, tokenType: 'access' }, { expiresIn: '5m' });
+    jwt.sign(
+      { sub: userId, email, tokenType: 'access', sid: sessionId },
+      { expiresIn: '5m' },
+    );
 
   it('authentication endpoints fail closed (503)', async () => {
     const res = await request(app.getHttpServer())
@@ -119,5 +139,23 @@ describeWithDb('Rate limiter outage policy (SEC-02)', () => {
       .get('/api/v1/users/me/notification-preferences')
       .set('Authorization', `Bearer ${accessToken()}`)
       .expect(200);
+  });
+
+  it('sessions can still be refreshed and ended (M-1)', async () => {
+    const refreshed = await request(app.getHttpServer())
+      .post('/api/v1/auth/mobile/refresh')
+      .send({ refreshToken })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/mobile/logout')
+      .send({
+        refreshToken: (refreshed.body as { refreshToken: string }).refreshToken,
+      })
+      .expect(200);
+    // The session is gone, so its access tokens stop working too.
+    await request(app.getHttpServer())
+      .get('/api/v1/users/me/notification-preferences')
+      .set('Authorization', `Bearer ${accessToken()}`)
+      .expect(401);
   });
 });

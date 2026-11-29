@@ -61,19 +61,8 @@ jobs:
       - run: npx prisma generate
       - name: Apply database migrations for integration tests
         run: npx prisma migrate deploy
-      - name: Lint new security and invitation modules
-        run: |
-          npx eslint \
-            src/common/rate-limit/rate-limit.guard.ts \
-            src/common/rate-limit/rate-limit.guard.spec.ts \
-            src/common/rate-limit/rate-limit.service.ts \
-            src/common/rate-limit/rate-limit.service.spec.ts \
-            src/common/rate-limit/rate-limit.module.ts \
-            src/notifications/workspace-invitation.listener.ts \
-            src/notifications/email.processor.ts
-      - name: Backend lint baseline (non-blocking during migration)
-        run: npm run lint
-        continue-on-error: true
+      - name: Lint (blocking; the backlog was cleared on 28 Nov 2026)
+        run: npx eslint "{src,test}/**/*.ts" --max-warnings 0
       - run: npx tsc --noEmit
       - run: npm test -- --runInBand
       - name: Run backend integration tests against PostgreSQL and Redis
@@ -166,18 +155,24 @@ jobs:
           cp .env.example .env
           # The backend rejects the .env.example JWT_SECRET placeholder, so
           # each run uses a fresh random secret (hex output only: [0-9a-f]).
-          jwt_secret="$(openssl rand -hex 32)"
-          echo "::add-mask::${jwt_secret}"
-          if [ "$(grep -c '^JWT_SECRET=' .env)" -ne 1 ]; then
-            echo "Expected exactly one JWT_SECRET line in .env" >&2
-            exit 1
-          fi
-          sed -i "s/^JWT_SECRET=.*/JWT_SECRET=${jwt_secret}/" .env
-          if ! grep -Eq '^JWT_SECRET=[0-9a-f]{64}$' .env; then
-            echo "JWT_SECRET was not replaced with a generated value" >&2
-            exit 1
-          fi
+          # Every secret gets a fresh random value; the backend and the ML
+          # service refuse the sample values from .env.example.
+          for name in JWT_SECRET ML_SERVICE_TOKEN REDIS_PASSWORD; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::${value}"
+            if [ "$(grep -c "^${name}=" .env)" -ne 1 ]; then
+              echo "Expected exactly one ${name} line in .env" >&2
+              exit 1
+            fi
+            sed -i "s/^${name}=.*/${name}=${value}/" .env
+            if ! grep -Eq "^${name}=[0-9a-f]{64}$" .env; then
+              echo "${name} was not replaced with a generated value" >&2
+              exit 1
+            fi
+          done
           docker compose config --quiet
+          docker compose --profile proxy config --quiet
+          docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" -e TASKFLOW_DOMAIN=example.com caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile
       - name: Build all service images
         run: docker compose build
       - name: Start services and wait for health checks

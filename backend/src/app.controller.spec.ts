@@ -26,7 +26,8 @@ describe('AppController health endpoints (HTTP)', () => {
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });
     app.useGlobalFilters(new HttpExceptionFilter());
-    await app.init();
+    // One listening server; see auth-session.spec.ts.
+    await app.listen(0, '127.0.0.1');
   });
 
   afterAll(async () => {

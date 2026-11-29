@@ -156,7 +156,8 @@ describe('HttpExceptionFilter', () => {
         transform: true,
       }),
     );
-    await app.init();
+    // One listening server; see auth-session.spec.ts.
+    await app.listen(0, '127.0.0.1');
   });
 
   afterAll(async () => {

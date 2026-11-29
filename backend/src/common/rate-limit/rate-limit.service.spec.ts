@@ -121,6 +121,37 @@ describe('RateLimitService', () => {
     service.onModuleDestroy();
   });
 
+  it('skips Redis for a few seconds after a failure, then tries again (M-2)', async () => {
+    jest.useFakeTimers({
+      now: 1_000_000,
+      doNotFake: ['setImmediate', 'nextTick'],
+    });
+    try {
+      const service = new RateLimitService();
+      const redis = latestRedisMock();
+      redis.eval.mockRejectedValueOnce(new Error('Redis unavailable'));
+
+      await expect(service.consume('k', 5, 60)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      // Within the back-off window no Redis call is made at all.
+      await expect(service.peek('k', 5)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(redis.eval).toHaveBeenCalledTimes(1);
+
+      jest.setSystemTime(1_000_000 + 5_001);
+      redis.eval.mockResolvedValue([1, 60]);
+      await expect(service.consume('k', 5, 60)).resolves.toMatchObject({
+        allowed: true,
+      });
+      expect(redis.eval).toHaveBeenCalledTimes(2);
+      service.onModuleDestroy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   // Regression (SEC-02): after a failed attempt ioredis may end the
   // connection without emitting 'error' again; consume() must still fail
   // fast instead of waiting forever.

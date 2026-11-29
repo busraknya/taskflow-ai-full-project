@@ -7,7 +7,7 @@ import { AuthRateLimitGuard } from './rate-limit.guard';
 import { RateLimitService } from './rate-limit.service';
 
 describe('AuthRateLimitGuard', () => {
-  const rateLimit = { consume: jest.fn() };
+  const rateLimit = { consume: jest.fn(), peek: jest.fn() };
   const guard = new AuthRateLimitGuard(
     rateLimit as unknown as RateLimitService,
   );
@@ -41,9 +41,10 @@ describe('AuthRateLimitGuard', () => {
     });
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
+    // Login allows 30 per IP (shared office addresses); see M-7.
     expect(rateLimit.consume).toHaveBeenCalledWith(
       expect.stringMatching(/^rate-limit:auth:[a-f0-9]{32}:POST:/),
-      10,
+      30,
       60,
     );
     expect(response.setHeader).toHaveBeenCalledWith('X-RateLimit-Limit', '10');
@@ -51,6 +52,20 @@ describe('AuthRateLimitGuard', () => {
       'X-RateLimit-Remaining',
       '8',
     );
+  });
+
+  it('keeps 10 per minute per IP for other auth routes', async () => {
+    request.route.path = 'register';
+    rateLimit.consume.mockResolvedValue({
+      allowed: true,
+      limit: 10,
+      remaining: 9,
+      retryAfterSeconds: 60,
+    });
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(rateLimit.consume).toHaveBeenCalledWith(expect.any(String), 10, 60);
+    request.route.path = 'login';
   });
 
   it('uses a separate higher policy for refresh requests', async () => {
@@ -81,7 +96,7 @@ describe('AuthRateLimitGuard', () => {
     expect(response.setHeader).toHaveBeenCalledWith('Retry-After', '17');
   });
 
-  // ---------- SEC-02: per-account login limit ----------
+  // ---------- H-4: failed-login limits ----------
 
   const allowed = {
     allowed: true,
@@ -100,17 +115,34 @@ describe('AuthRateLimitGuard', () => {
     } as unknown as ExecutionContext;
   }
 
-  function accountKeys(): string[] {
-    return rateLimit.consume.mock.calls
-      .map((call: unknown[]) => call[0] as string)
-      .filter((key) => key.startsWith('rate-limit:auth-account:'));
-  }
+  const peekedKeys = () =>
+    rateLimit.peek.mock.calls.map((call: unknown[]) => call[0] as string);
 
-  it('counts login attempts per account across different IPs', async () => {
+  it('checks failure counters for the (IP, account) pair and the account without consuming them', async () => {
     rateLimit.consume.mockResolvedValue(allowed);
+    rateLimit.peek.mockResolvedValue(allowed);
 
     await guard.canActivate(
       loginContext('198.51.100.1', 'login', { email: 'Victim@Example.com ' }),
+    );
+
+    const [source, account] = peekedKeys();
+    expect(source).toMatch(/^rate-limit:login-fail:[a-f0-9]{32}:[a-f0-9]{32}$/);
+    expect(account).toMatch(/^rate-limit:login-fail-account:[a-f0-9]{32}$/);
+    expect(rateLimit.peek).toHaveBeenCalledWith(source, 10);
+    expect(rateLimit.peek).toHaveBeenCalledWith(account, 100);
+    // The raw email never appears in a Redis key.
+    expect(`${source}${account}`).not.toContain('victim');
+    // Only the per-IP route limit is consumed before the credentials are checked.
+    expect(rateLimit.consume).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives each source its own pair counter but shares the account counter', async () => {
+    rateLimit.consume.mockResolvedValue(allowed);
+    rateLimit.peek.mockResolvedValue(allowed);
+
+    await guard.canActivate(
+      loginContext('198.51.100.1', 'login', { email: 'victim@example.com' }),
     );
     await guard.canActivate(
       loginContext('198.51.100.2', 'mobile/login', {
@@ -118,38 +150,19 @@ describe('AuthRateLimitGuard', () => {
       }),
     );
 
-    const keys = accountKeys();
-    expect(keys).toHaveLength(2);
-    // Same normalized account -> same counter, regardless of IP/transport.
-    expect(keys[0]).toBe(keys[1]);
-    expect(rateLimit.consume).toHaveBeenCalledWith(keys[0], 20, 900);
+    const [source1, account1, source2, account2] = peekedKeys();
+    expect(source1).not.toBe(source2);
+    expect(account1).toBe(account2);
   });
 
-  it('keeps separate account counters for different users', async () => {
+  it('rejects a login while the pair has too many failures', async () => {
     rateLimit.consume.mockResolvedValue(allowed);
-
-    await guard.canActivate(
-      loginContext('198.51.100.1', 'login', { email: 'alice@example.com' }),
-    );
-    await guard.canActivate(
-      loginContext('198.51.100.1', 'login', { email: 'bob@example.com' }),
-    );
-
-    const [alice, bob] = accountKeys();
-    expect(alice).not.toBe(bob);
-    // The raw email never appears in the Redis key.
-    expect(alice).not.toContain('alice');
-  });
-
-  it('rejects a login when the account limit is exceeded', async () => {
-    rateLimit.consume
-      .mockResolvedValueOnce(allowed) // per-IP check passes
-      .mockResolvedValueOnce({
-        allowed: false,
-        limit: 20,
-        remaining: 0,
-        retryAfterSeconds: 300,
-      });
+    rateLimit.peek.mockResolvedValueOnce({
+      allowed: false,
+      limit: 10,
+      remaining: 0,
+      retryAfterSeconds: 300,
+    });
 
     await expect(
       guard.canActivate(
@@ -159,7 +172,23 @@ describe('AuthRateLimitGuard', () => {
     expect(response.setHeader).toHaveBeenCalledWith('Retry-After', '300');
   });
 
-  it('does not consume the account counter when the IP is already blocked', async () => {
+  it('rejects a login when the account ceiling is reached', async () => {
+    rateLimit.consume.mockResolvedValue(allowed);
+    rateLimit.peek.mockResolvedValueOnce(allowed).mockResolvedValueOnce({
+      allowed: false,
+      limit: 100,
+      remaining: 0,
+      retryAfterSeconds: 1200,
+    });
+
+    await expect(
+      guard.canActivate(
+        loginContext('198.51.100.9', 'login', { email: 'victim@example.com' }),
+      ),
+    ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+  });
+
+  it('does not check failure counters when the IP is already blocked', async () => {
     rateLimit.consume.mockResolvedValueOnce({
       allowed: false,
       limit: 10,
@@ -172,11 +201,12 @@ describe('AuthRateLimitGuard', () => {
         loginContext('198.51.100.9', 'login', { email: 'victim@example.com' }),
       ),
     ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
-    expect(accountKeys()).toHaveLength(0);
+    expect(rateLimit.peek).not.toHaveBeenCalled();
   });
 
-  it('only applies the account limit to login routes with a string email', async () => {
+  it('only checks failure counters on login routes with a string email', async () => {
     rateLimit.consume.mockResolvedValue(allowed);
+    rateLimit.peek.mockResolvedValue(allowed);
 
     await guard.canActivate(
       loginContext('198.51.100.1', 'register', { email: 'a@example.com' }),
@@ -187,7 +217,18 @@ describe('AuthRateLimitGuard', () => {
     await guard.canActivate(
       loginContext('198.51.100.1', 'login', { email: { $ne: null } }),
     );
-    expect(accountKeys()).toHaveLength(0);
+    expect(rateLimit.peek).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the failure counters cannot be read', async () => {
+    rateLimit.consume.mockResolvedValue(allowed);
+    rateLimit.peek.mockRejectedValue(new ServiceUnavailableException('down'));
+
+    await expect(
+      guard.canActivate(
+        loginContext('198.51.100.1', 'login', { email: 'victim@example.com' }),
+      ),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
   it('returns a consistent RATE_LIMITED error body', async () => {
@@ -201,6 +242,23 @@ describe('AuthRateLimitGuard', () => {
     await expect(guard.canActivate(context)).rejects.toMatchObject({
       response: { code: 'RATE_LIMITED' },
     });
+  });
+
+  it('lets refresh and logout through while the limiter is unavailable (M-1)', async () => {
+    rateLimit.consume.mockRejectedValue(
+      new ServiceUnavailableException('down'),
+    );
+
+    for (const path of [
+      'refresh',
+      'mobile/refresh',
+      'mobile/logout',
+      'logout',
+    ]) {
+      await expect(
+        guard.canActivate(loginContext('198.51.100.1', path, {})),
+      ).resolves.toBe(true);
+    }
   });
 
   it('fails closed when the limiter is unavailable', async () => {

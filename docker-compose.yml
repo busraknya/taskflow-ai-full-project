@@ -41,10 +41,15 @@ services:
       - "8000"
     environment:
       MODELS_DIR: /app/models
+      ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN:?Set ML_SERVICE_TOKEN in .env (openssl rand -hex 32)}
     volumes:
       # Workspace risk models, training reports and the active-model pointer.
       - ml-models:/app/models
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
   migrate:
     build:
@@ -57,6 +62,10 @@ services:
       postgres:
         condition: service_healthy
     restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
   backend:
     build:
@@ -72,9 +81,11 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       ML_SERVICE_URL: http://ml-service:8000
+      ML_SERVICE_TOKEN: ${ML_SERVICE_TOKEN:?Set ML_SERVICE_TOKEN in .env (openssl rand -hex 32)}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      SESSION_MAX_AGE_DAYS: ${SESSION_MAX_AGE_DAYS:-90}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
@@ -90,8 +101,11 @@ services:
       RISK_READINESS_MIN_GROUPS: ${RISK_READINESS_MIN_GROUPS:-3}
       RISK_TRAINING_MIN_DAYS: ${RISK_TRAINING_MIN_DAYS:-30}
       RISK_TRAINING_MIN_GROWTH: ${RISK_TRAINING_MIN_GROWTH:-0.2}
+    # Loopback only: reach the API through the proxy profile (or your own
+    # reverse proxy on this host). Publishing it on all interfaces would let
+    # clients bypass the proxy and spoof X-Forwarded-For.
     ports:
-      - "4000:4000"
+      - "127.0.0.1:${BACKEND_PORT:-4000}:4000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -106,6 +120,10 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
   frontend:
     build:
@@ -114,7 +132,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api/v1}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     depends_on:
       backend:
         condition: service_healthy
@@ -123,6 +141,41 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # Optional, production: HTTPS reverse proxy with automatic certificates.
+  # Start with: docker compose --profile proxy up -d
+  # Requires TASKFLOW_DOMAIN and the matching URLs in .env (see README,
+  # "Production deployment").
+  proxy:
+    image: caddy:2.10.2-alpine
+    profiles: ["proxy"]
+    environment:
+      # localhost gets a certificate from Caddy's local CA (testing only).
+      TASKFLOW_DOMAIN: ${TASKFLOW_DOMAIN:-localhost}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
     restart: unless-stopped
 
   # Optional, development only: catches all outgoing email locally so invitation
@@ -140,3 +193,5 @@ volumes:
   postgres_data:
   redis_data:
   ml-models:
+  caddy_data:
+  caddy_config:

@@ -211,6 +211,17 @@ describe('InvitationsService', () => {
       prisma.workspaceInvitation.findUnique.mockResolvedValue(invitation());
       prisma.workspaceMembership.findUnique.mockResolvedValue(null);
       prisma.workspaceInvitation.updateMany.mockResolvedValue({ count: 1 });
+      // The accepting account uses the invited address.
+      prisma.user.findUnique.mockResolvedValue({ email: 'A@example.com' });
+    });
+
+    it('rejects an account with a different email without consuming the invitation', async () => {
+      prisma.user.findUnique.mockResolvedValue({ email: 'someone@else.com' });
+
+      await expect(service.accept(TOKEN, 'user-2')).rejects.toMatchObject({
+        response: { code: 'INVITATION_EMAIL_MISMATCH' },
+      });
+      expect(prisma.workspaceInvitation.updateMany).not.toHaveBeenCalled();
     });
 
     it('looks the invitation up by token hash and creates an active membership', async () => {
