@@ -26,10 +26,20 @@ type WorkspaceInvitationTemplateData = {
   acceptUrl: string;
 };
 
+type PasswordResetTemplateData = {
+  type: 'password-reset';
+  fullName: string;
+  resetUrl: string;
+  expiresAt: string;
+};
+
 type EmailJobData = {
   recipient: string;
   subject: string;
-  templateData: TaskAssignedTemplateData | WorkspaceInvitationTemplateData;
+  templateData:
+    | TaskAssignedTemplateData
+    | WorkspaceInvitationTemplateData
+    | PasswordResetTemplateData;
 };
 
 @Processor('email')
@@ -48,7 +58,26 @@ export class EmailProcessor extends WorkerHost {
     let text: string;
     let html: string;
 
-    if (templateData.type === 'workspace-invitation') {
+    if (templateData.type === 'password-reset') {
+      // Validated before escaping: escaping alone would allow javascript: links.
+      const resetUrl = safeHttpUrl(templateData.resetUrl);
+      text = [
+        `Hello ${templateData.fullName},`,
+        'Someone asked to reset the password of your TaskFlow AI account.',
+        resetUrl
+          ? `Open this link to choose a new password (valid for 1 hour, once): ${resetUrl}`
+          : 'Request a new link from the sign-in page.',
+        'If you did not ask for this, ignore this email; your password stays the same.',
+      ].join('\n\n');
+      html = [
+        `<p>Hello <b>${escapeHtml(templateData.fullName)}</b>,</p>`,
+        '<p>Someone asked to reset the password of your TaskFlow AI account.</p>',
+        resetUrl
+          ? `<p><a href="${escapeHtml(resetUrl)}">Choose a new password</a>. The link is valid for 1 hour and works once.</p>`
+          : '<p>Request a new link from the sign-in page.</p>',
+        '<p>If you did not ask for this, ignore this email; your password stays the same.</p>',
+      ].join('');
+    } else if (templateData.type === 'workspace-invitation') {
       const expiresAt = new Date(templateData.expiresAt).toLocaleString();
       // URLs are validated (http/https only) before HTML-escaping; escaping
       // alone would still allow e.g. javascript: links.

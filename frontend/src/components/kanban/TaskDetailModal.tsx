@@ -1,18 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { getErrorMessage, type ApiErrorBody } from '@/lib/errors';
 import { PRIORITY_LABEL, STATUS_LABEL, TASK_STATUSES, type TaskStatus } from '@/lib/labels';
-import { describeRisk, RISK_TONE, type RiskModelStatus } from '@/lib/risk';
+import { currentWarnings, describeRisk, RISK_TONE, type RiskModelStatus } from '@/lib/risk';
+import { Alert } from '@/components/ui/Alert';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { Select, Textarea } from '@/components/ui/Field';
+import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { useFeedback } from '@/components/ui/Feedback';
 import { PageLoader } from '@/components/ui/Spinner';
+import type { Member } from '@/lib/tasks';
 import { formatDateTime, formatUtcDate } from '@/lib/format';
 
 interface Comment {
@@ -32,7 +34,7 @@ interface TaskDetails {
   dueDate: string | null;
   dueDateIsDateOnly?: boolean;
   assignee: { id: string; fullName: string } | null;
-  riskAssessments: Array<{ riskLevel: string; riskScore: number | null; factors: Array<{ explanation: string }>; reason?: string | null }>;
+  riskAssessments: Array<{ riskLevel: string; riskScore: number | null; factors: Array<{ explanation: string }>; warnings?: unknown; reason?: string | null }>;
 }
 
 interface TaskDetailModalProps {
@@ -42,6 +44,8 @@ interface TaskDetailModalProps {
   currentUserId: string | null;
   canEdit: boolean;
   canManageAllComments: boolean;
+  /** Assignable people for the edit form. */
+  members: Member[];
   onClose: () => void;
   /** Called after the task itself changed, so the board can refresh. */
   onChanged: () => void;
@@ -57,7 +61,7 @@ function formatDue(task: TaskDetails): string {
     : formatDateTime(task.dueDate);
 }
 
-export function TaskDetailModal({ taskId, workspaceId, riskModelStatus, currentUserId, canEdit, canManageAllComments, onClose, onChanged }: TaskDetailModalProps) {
+export function TaskDetailModal({ taskId, workspaceId, riskModelStatus, currentUserId, canEdit, canManageAllComments, members, onClose, onChanged }: TaskDetailModalProps) {
   const { toast, confirm } = useFeedback();
   const [task, setTask] = useState<TaskDetails | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -66,6 +70,7 @@ export function TaskDetailModal({ taskId, workspaceId, riskModelStatus, currentU
   const [draft, setDraft] = useState('');
   const [posting, setPosting] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
+  const [editing, setEditing] = useState(false);
   const base = `/workspaces/${workspaceId}/tasks/${taskId}`;
 
   const loadComments = useCallback(async () => {
@@ -118,6 +123,33 @@ export function TaskDetailModal({ taskId, workspaceId, riskModelStatus, currentU
     }
   };
 
+  const saveEdits = async (changes: Partial<Record<'title' | 'description' | 'priority' | 'assigneeId' | 'dueDate', unknown>>) => {
+    if (!task) return;
+    if (Object.keys(changes).length === 0) {
+      setEditing(false);
+      return;
+    }
+    const res = await api.patch<TaskDetails>(base, { ...changes, version: task.version });
+    setTask((current) => (current ? { ...current, ...res.data } : current));
+    setEditing(false);
+    toast('Task updated.');
+    onChanged();
+  };
+
+  const deleteTask = async () => {
+    if (!task) return;
+    const ok = await confirm({ title: 'Delete this task?', description: `“${task.title}” and its comments will no longer be shown.`, confirmLabel: 'Delete task', destructive: true });
+    if (!ok) return;
+    try {
+      await api.delete(base);
+      toast('Task deleted.');
+      onChanged();
+      onClose();
+    } catch (err) {
+      toast(getErrorMessage(errorBody(err)), 'error');
+    }
+  };
+
   const deleteComment = async (comment: Comment) => {
     const ok = await confirm({ title: 'Delete this comment?', description: 'This cannot be undone.', confirmLabel: 'Delete comment', destructive: true });
     if (!ok) return;
@@ -133,13 +165,38 @@ export function TaskDetailModal({ taskId, workspaceId, riskModelStatus, currentU
   const loading = Boolean(taskId) && loadedId !== taskId;
   const risk = task ? describeRisk(riskModelStatus, task.riskAssessments) : null;
   const factors = risk?.level ? (task?.riskAssessments[0]?.factors ?? []) : [];
+  const warnings = currentWarnings(task?.riskAssessments);
 
   return (
-    <Dialog open={taskId !== null} onClose={onClose} variant="sheet" title={loading ? 'Task' : (task?.title ?? 'Task')}>
+    <Dialog
+      open={taskId !== null}
+      onClose={() => {
+        setEditing(false);
+        onClose();
+      }}
+      variant="sheet"
+      title={loading ? 'Task' : (task?.title ?? 'Task')}
+      footer={
+        task && canEdit && !editing ? (
+          <div className="flex w-full justify-between">
+            <Button variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" onClick={deleteTask}>
+              <Trash2 size={16} aria-hidden="true" />
+              Delete task
+            </Button>
+            <Button onClick={() => setEditing(true)}>
+              <Pencil size={16} aria-hidden="true" />
+              Edit
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
       {loading ? (
         <PageLoader label="Loading task…" />
       ) : !task ? (
         <p className="text-sm text-fg-muted">{loadError}</p>
+      ) : editing ? (
+        <TaskEditForm task={task} members={members} onCancel={() => setEditing(false)} onSave={saveEdits} />
       ) : (
         <div className="flex flex-col gap-6">
           <dl className="grid grid-cols-[7rem_1fr] items-center gap-x-4 gap-y-3 text-sm">
@@ -186,6 +243,18 @@ export function TaskDetailModal({ taskId, workspaceId, riskModelStatus, currentU
             <p className="text-sm leading-relaxed whitespace-pre-wrap text-fg-muted">{task.description || 'No description.'}</p>
           </section>
 
+          {warnings.length > 0 && (
+            <section className="flex flex-col gap-2 rounded-card border border-warning/30 bg-warning-soft p-4">
+              <h3 className="text-[13px] font-semibold text-warning">Early warnings</h3>
+              <ul className="list-disc space-y-1 pl-5 text-[13px] text-fg">
+                {warnings.map((w) => (
+                  <li key={w.code}>{w.explanation}</li>
+                ))}
+              </ul>
+              <p className="text-xs text-fg-muted">Simple rules on this task&apos;s current state, not a prediction.</p>
+            </section>
+          )}
+
           {/* A level only from this workspace's validated model; otherwise an honest state. */}
           {risk && (
             <section className="flex flex-col gap-2 rounded-card border border-line p-4">
@@ -201,6 +270,9 @@ export function TaskDetailModal({ taskId, workspaceId, riskModelStatus, currentU
                 )}
               </div>
               {risk.detail && <p className="text-[13px] text-fg-muted">{risk.detail}</p>}
+              {factors.length > 0 && (
+                <h4 className="pt-1 text-xs font-semibold text-fg">Main reasons</h4>
+              )}
               {factors.length > 0 && (
                 <ul className="list-disc space-y-1 pl-5 text-[13px] text-fg-muted">
                   {factors.map((f, i) => (
@@ -265,5 +337,96 @@ export function TaskDetailModal({ taskId, workspaceId, riskModelStatus, currentU
         </div>
       )}
     </Dialog>
+  );
+}
+
+type EditableChanges = Partial<Record<'title' | 'description' | 'priority' | 'assigneeId' | 'dueDate', unknown>>;
+
+/** The task's due date as the YYYY-MM-DD value of a date input. */
+function dueInputValue(task: TaskDetails): string {
+  if (!task.dueDate) return '';
+  const d = new Date(task.dueDate);
+  if (task.dueDateIsDateOnly) return task.dueDate.slice(0, 10);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Edits the task fields; only changed values are sent, with the task version. */
+function TaskEditForm({ task, members, onCancel, onSave }: { task: TaskDetails; members: Member[]; onCancel: () => void; onSave: (changes: EditableChanges) => Promise<void> }) {
+  const initialDue = dueInputValue(task);
+  const [title, setTitle] = useState(task.title);
+  const [description, setDescription] = useState(task.description ?? '');
+  const [priority, setPriority] = useState(task.priority);
+  const [assigneeId, setAssigneeId] = useState(task.assignee?.id ?? '');
+  const [dueDate, setDueDate] = useState(initialDue);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const changes: EditableChanges = {};
+    if (title.trim() !== task.title) changes.title = title.trim();
+    if (description !== (task.description ?? '')) changes.description = description;
+    if (priority !== task.priority) changes.priority = priority;
+    if (assigneeId !== (task.assignee?.id ?? '')) changes.assigneeId = assigneeId || null;
+    // A calendar date is stored as a date-only due date in the workspace time zone.
+    if (dueDate !== initialDue) changes.dueDate = dueDate || null;
+    setSaving(true);
+    setError('');
+    try {
+      await onSave(changes);
+    } catch (err) {
+      setError(getErrorMessage(errorBody(err)));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <Alert message={error} />
+      <Field label="Title">
+        {(props) => <Input {...props} data-autofocus required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />}
+      </Field>
+      <Field label="Description">
+        {(props) => <Textarea {...props} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />}
+      </Field>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Priority">
+          {(props) => (
+            <Select {...props} value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
+              {[3, 2, 0, 1].map((p) => (
+                <option key={p} value={p}>
+                  {PRIORITY_LABEL[p]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Due date" hint={dueDate ? undefined : 'No due date'}>
+          {(props) => <Input {...props} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />}
+        </Field>
+      </div>
+      <Field label="Assignee">
+        {(props) => (
+          <Select {...props} value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
+            <option value="">Unassigned</option>
+            {members
+              .filter((m) => m.status !== 'PENDING')
+              .map((m) => (
+                <option key={m.user.id} value={m.user.id}>
+                  {m.user.fullName ?? m.user.email}
+                </option>
+              ))}
+          </Select>
+        )}
+      </Field>
+      <div className="flex justify-end gap-2 pt-2">
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="primary" loading={saving}>
+          Save changes
+        </Button>
+      </div>
+    </form>
   );
 }

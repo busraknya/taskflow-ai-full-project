@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Activity, KanbanSquare, LogOut, Menu, Settings, Users } from 'lucide-react';
+import { Activity, KanbanSquare, LogOut, Menu, Settings, SlidersHorizontal, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { ROLE_LABEL } from '@/lib/labels';
@@ -56,7 +56,14 @@ export function AppShell({ workspace, workspaces, children }: AppShellProps) {
           <LogoMark />
           <span className="truncate text-sm font-semibold">{workspace.name}</span>
         </header>
-        <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+        <main className="flex min-w-0 flex-1 flex-col">
+          {workspace.isDemo && (
+            <div role="note" className="border-b border-line bg-warning-soft px-4 py-2.5 text-[13px] text-warning sm:px-6">
+              <span className="font-semibold">Demo data.</span> These tasks, teammates and delay-risk predictions are generated samples. They show how TaskFlow works and say nothing about accuracy on your own work.
+            </div>
+          )}
+          {children}
+        </main>
       </div>
 
       <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
@@ -83,6 +90,9 @@ function SidebarContent({
     { href: base, label: 'Board', icon: KanbanSquare },
     { href: `${base}/members`, label: 'Members', icon: Users },
     { href: `${base}/activity`, label: 'Activity', icon: Activity },
+    ...(workspace.role === 'OWNER' || workspace.role === 'ADMIN'
+      ? [{ href: `${base}/settings`, label: 'Settings', icon: SlidersHorizontal }]
+      : []),
   ];
 
   const signOut = async () => {

@@ -39,6 +39,8 @@ function describe(log: AuditLog): string {
       const status = STATUS_LABEL[text(m.status) as TaskStatus];
       return `updated the task “${text(m.title)}”${status ? ` (now ${status.toLowerCase()})` : ''}`;
     }
+    case 'TASK_DELETED':
+      return `deleted the task “${text(m.title)}”`;
     case 'COMMENT_CREATED':
       return `commented “${text(m.bodySnippet)}${text(m.bodySnippet).length >= 30 ? '…' : ''}”`;
     case 'INVITATION_CREATED':

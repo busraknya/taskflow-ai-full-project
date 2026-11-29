@@ -1,9 +1,9 @@
 'use client';
 
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { NEXT_STATUS, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, type TaskStatus } from '@/lib/labels';
-import { currentRiskLevel, RISK_TONE } from '@/lib/risk';
+import { currentRiskLevel, currentWarnings, RISK_TONE } from '@/lib/risk';
 import type { BoardTask } from '@/lib/tasks';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge, StatusDot } from '@/components/ui/Badge';
@@ -66,6 +66,7 @@ function TaskCard({
   onMove: (task: BoardTask, next: TaskStatus) => void;
 }) {
   const risk = currentRiskLevel(task.riskAssessments);
+  const warnings = currentWarnings(task.riskAssessments);
   return (
     <article className="group relative rounded-card border border-line bg-surface p-3 transition-colors hover:border-line-strong">
       <h3 className="pr-7 text-sm leading-snug font-medium text-fg">
@@ -79,6 +80,14 @@ function TaskCard({
       <div className="mt-3 flex items-center gap-1.5">
         <Badge tone={task.priority === 3 ? 'danger' : 'neutral'}>{PRIORITY_LABEL[task.priority] ?? `P${task.priority}`}</Badge>
         {risk && <Badge tone={RISK_TONE[risk]}>{risk === 'LOW' ? 'Low' : risk === 'MEDIUM' ? 'Medium' : 'High'} risk</Badge>}
+        {warnings.length > 0 && (
+          <span title={warnings.map((w) => w.explanation).join('\n')}>
+            <Badge tone="warning">
+              <TriangleAlert size={12} aria-hidden />
+              {warnings.length === 1 ? '1 warning' : `${warnings.length} warnings`}
+            </Badge>
+          </span>
+        )}
         <span className="ml-auto">{task.assignee && <Avatar name={task.assignee.fullName} size="sm" />}</span>
       </div>
 

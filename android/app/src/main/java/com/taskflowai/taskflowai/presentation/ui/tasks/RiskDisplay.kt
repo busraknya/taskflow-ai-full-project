@@ -17,6 +17,10 @@ const val RISK_UNAVAILABLE_MESSAGE =
 fun currentRiskLevel(assessments: List<RiskAssessmentDto>?): String? =
     assessments?.firstOrNull()?.riskLevel?.takeIf { it in RISK_LEVELS }
 
+/** Early warnings of the latest assessment; malformed entries are skipped. */
+fun currentWarnings(assessments: List<RiskAssessmentDto>?): List<String> =
+    assessments?.firstOrNull()?.warnings.orEmpty().mapNotNull { it.explanation?.takeIf { e -> e.isNotBlank() } }
+
 /**
  * Workspace-level risk state, matching the web app (architecture §12).
  * Returns null when nothing needs explaining (levels are shown and the model

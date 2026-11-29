@@ -1,10 +1,6 @@
-import {
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
-import { MembershipStatus, Prisma, WorkspaceRole } from '@prisma/client';
+import { MembershipStatus, WorkspaceRole } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { WorkspacesService } from './workspaces.service';
 
@@ -51,13 +47,13 @@ describe('WorkspacesService invitations', () => {
         workspaceId: 'workspace-1',
         userId: 'invitee-1',
         status: MembershipStatus.PENDING,
-        invitationExpiresAt: { gt: expect.any(Date) },
+        invitationExpiresAt: { gt: expect.any(Date) as unknown },
         role: { not: WorkspaceRole.OWNER },
         workspace: { deletedAt: null },
       },
       data: {
         status: MembershipStatus.ACTIVE,
-        joinedAt: expect.any(Date),
+        joinedAt: expect.any(Date) as unknown,
         invitationExpiresAt: null,
       },
     });
@@ -108,11 +104,6 @@ describe('WorkspacesService invitations', () => {
   });
 
   // ---------- SEC-05: enumeration, PII and concurrency ----------
-
-  const ownerMembership = {
-    role: WorkspaceRole.OWNER,
-    status: MembershipStatus.ACTIVE,
-  };
 
   it('rejects accepting an invitation for a deleted workspace', async () => {
     prisma.workspaceMembership.updateMany.mockResolvedValue({ count: 0 });

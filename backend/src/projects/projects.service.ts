@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProjectDto } from './dto/create-project.dto';
+import { UpdateProjectDto } from './dto/update-project.dto';
 
 @Injectable()
 export class ProjectsService {
@@ -11,8 +16,13 @@ export class ProjectsService {
       where: { workspaceId_userId: { workspaceId, userId } },
     });
 
-    if (!membership || (membership.role !== 'OWNER' && membership.role !== 'ADMIN')) {
-      throw new ForbiddenException('You do not have permission to create projects in this workspace.');
+    if (
+      !membership ||
+      (membership.role !== 'OWNER' && membership.role !== 'ADMIN')
+    ) {
+      throw new ForbiddenException(
+        'You do not have permission to create projects in this workspace.',
+      );
     }
 
     return this.prisma.project.create({
@@ -36,13 +46,43 @@ export class ProjectsService {
     });
   }
 
+  async update(
+    workspaceId: string,
+    userId: string,
+    projectId: string,
+    dto: UpdateProjectDto,
+  ) {
+    const membership = await this.prisma.workspaceMembership.findUnique({
+      where: { workspaceId_userId: { workspaceId, userId } },
+    });
+    if (
+      !membership ||
+      (membership.role !== 'OWNER' && membership.role !== 'ADMIN')
+    ) {
+      throw new ForbiddenException(
+        'You do not have permission to change this project.',
+      );
+    }
+    const result = await this.prisma.project.updateMany({
+      where: { id: projectId, workspaceId, deletedAt: null },
+      data: { name: dto.name?.trim(), description: dto.description },
+    });
+    if (result.count !== 1) throw new NotFoundException('Project not found.');
+    return this.prisma.project.findUniqueOrThrow({ where: { id: projectId } });
+  }
+
   async remove(workspaceId: string, userId: string, projectId: string) {
     const membership = await this.prisma.workspaceMembership.findUnique({
       where: { workspaceId_userId: { workspaceId, userId } },
     });
 
-    if (!membership || (membership.role !== 'OWNER' && membership.role !== 'ADMIN')) {
-      throw new ForbiddenException('You do not have permission to delete this project.');
+    if (
+      !membership ||
+      (membership.role !== 'OWNER' && membership.role !== 'ADMIN')
+    ) {
+      throw new ForbiddenException(
+        'You do not have permission to delete this project.',
+      );
     }
 
     const project = await this.prisma.project.findFirst({

@@ -73,6 +73,8 @@ fun riskTone(level: String): Tone = when (level) {
 fun TaskScreen(
     workspaceId: String,
     workspaceName: String,
+    /** Sample workspace with synthetic data: shown with a notice. */
+    isDemo: Boolean,
     canEdit: Boolean,
     /** True after a task was created or changed elsewhere; the board reloads once. */
     changed: Boolean,
@@ -175,6 +177,14 @@ fun TaskScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (isDemo) {
+                        item {
+                            Banner(
+                                "Demo data. These tasks, teammates and delay-risk predictions are generated samples. They show how TaskFlow works and say nothing about accuracy on your own work.",
+                                Tone.Warning,
+                            )
+                        }
+                    }
                     viewModel.errorMessage?.let { message ->
                         item { Banner(message, if (message.startsWith("Offline")) Tone.Warning else Tone.Danger) }
                     }
@@ -236,6 +246,7 @@ private fun TaskCard(task: TaskDto, canMove: Boolean, onOpen: () -> Unit, onMove
     val c = Taskflow.colors
     val next = if (canMove) Labels.nextStatus(task.status) else null
     val risk = currentRiskLevel(task.riskAssessments)
+    val warnings = currentWarnings(task.riskAssessments).size
     Column(
         Modifier
             .fillMaxWidth()
@@ -260,6 +271,7 @@ private fun TaskCard(task: TaskDto, canMove: Boolean, onOpen: () -> Unit, onMove
         Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Badge(Labels.priority(task.priority), if (task.priority == 3) Tone.Danger else Tone.Neutral)
             if (risk != null) Badge(Labels.risk(risk), riskTone(risk))
+            if (warnings > 0) Badge(if (warnings == 1) "1 warning" else "$warnings warnings", Tone.Warning)
             Spacer(Modifier.weight(1f))
             task.assignee?.let { Avatar(it.fullName, size = 24) }
         }

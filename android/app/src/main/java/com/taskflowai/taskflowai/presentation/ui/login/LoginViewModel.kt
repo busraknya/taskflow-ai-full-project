@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.taskflowai.taskflowai.data.remote.ApiClient
 import com.taskflowai.taskflowai.data.remote.LoginRequest
+import com.taskflowai.taskflowai.data.remote.PasswordResetRequest
 import com.taskflowai.taskflowai.data.remote.RegisterRequest
 import com.taskflowai.taskflowai.data.remote.errorMessage
 import kotlinx.coroutines.launch
@@ -16,6 +17,8 @@ sealed class LoginState {
     object Loading : LoginState()
     data class Success(val token: String) : LoginState()
     data class Error(val message: String) : LoginState()
+    /** A reset link was requested; the message is the same for every address. */
+    data class ResetRequested(val message: String) : LoginState()
 }
 
 /** Sign-in and sign-up; a new account is signed in right away. */
@@ -55,8 +58,25 @@ class LoginViewModel : ViewModel() {
         }
     }
 
+    fun requestPasswordReset(email: String) {
+        viewModelScope.launch {
+            uiState = LoginState.Loading
+            uiState = try {
+                val response = ApiClient.retrofitService.requestPasswordReset(PasswordResetRequest(email.trim()))
+                val body = response.body()
+                if (response.isSuccessful && body != null) {
+                    LoginState.ResetRequested(body.message)
+                } else {
+                    LoginState.Error(response.errorMessage("The reset link could not be requested."))
+                }
+            } catch (e: Exception) {
+                LoginState.Error(NETWORK_ERROR)
+            }
+        }
+    }
+
     fun clearError() {
-        if (uiState is LoginState.Error) uiState = LoginState.Idle
+        if (uiState is LoginState.Error || uiState is LoginState.ResetRequested) uiState = LoginState.Idle
     }
 
     private suspend fun signIn(

@@ -58,16 +58,17 @@ fun AppNavGraph() {
         composable("workspaces") {
             WorkspaceSelectionScreen(
                 onWorkspaceSelected = { ws ->
-                    navController.navigate("board/${ws.id}?name=${Uri.encode(ws.name)}&role=${ws.role}")
+                    navController.navigate("board/${ws.id}?name=${Uri.encode(ws.name)}&role=${ws.role}&demo=${ws.isDemo == true}")
                 },
                 onLogout = logout,
             )
         }
         composable(
-            "board/{workspaceId}?name={name}&role={role}",
+            "board/{workspaceId}?name={name}&role={role}&demo={demo}",
             arguments = listOf(
                 navArgument("name") { type = NavType.StringType; defaultValue = "" },
                 navArgument("role") { type = NavType.StringType; defaultValue = "VIEWER" },
+                navArgument("demo") { type = NavType.BoolType; defaultValue = false },
             ),
         ) { entry ->
             val workspaceId = entry.arguments?.getString("workspaceId").orEmpty()
@@ -78,6 +79,7 @@ fun AppNavGraph() {
             TaskScreen(
                 workspaceId = workspaceId,
                 workspaceName = entry.arguments?.getString("name").orEmpty(),
+                isDemo = entry.arguments?.getBoolean("demo") ?: false,
                 canEdit = canEdit,
                 changed = changed,
                 onChangeHandled = { entry.savedStateHandle[CHANGED] = false },
@@ -93,12 +95,26 @@ fun AppNavGraph() {
                 navArgument("manage") { type = NavType.BoolType; defaultValue = false },
             ),
         ) { entry ->
+            val workspaceId = entry.arguments?.getString("workspaceId").orEmpty()
+            val taskId = entry.arguments?.getString("taskId").orEmpty()
+            val edited by entry.savedStateHandle.getStateFlow(CHANGED, false).collectAsState()
             TaskDetailScreen(
-                workspaceId = entry.arguments?.getString("workspaceId").orEmpty(),
-                taskId = entry.arguments?.getString("taskId").orEmpty(),
+                workspaceId = workspaceId,
+                taskId = taskId,
                 canEdit = entry.arguments?.getBoolean("edit") ?: false,
                 canManageComments = entry.arguments?.getBoolean("manage") ?: false,
+                edited = edited,
+                onEditHandled = { entry.savedStateHandle[CHANGED] = false },
+                onEdit = { navController.navigate("edittask/$workspaceId/$taskId") },
                 onBack = navController::back,
+            )
+        }
+        composable("edittask/{workspaceId}/{taskId}") { entry ->
+            CreateTaskScreen(
+                workspaceId = entry.arguments?.getString("workspaceId").orEmpty(),
+                projectId = null,
+                taskId = entry.arguments?.getString("taskId"),
+                onClose = navController::back,
             )
         }
         composable("newtask/{workspaceId}/{projectId}") { entry ->

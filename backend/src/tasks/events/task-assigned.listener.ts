@@ -15,7 +15,12 @@ export class TaskAssignedListener {
   ) {}
 
   @OnEvent('task.assigned')
-  async handleTaskAssignedEvent(payload: { taskId: string; assigneeId: string; workspaceId: string; taskVersion: number }) {
+  async handleTaskAssignedEvent(payload: {
+    taskId: string;
+    assigneeId: string;
+    workspaceId: string;
+    taskVersion: number;
+  }) {
     try {
       const user = await this.prisma.user.findUnique({
         where: { id: payload.assigneeId },
@@ -27,7 +32,7 @@ export class TaskAssignedListener {
 
       if (!user || !task) return;
 
-      let pref = await this.prisma.notificationPreference.findUnique({
+      const pref = await this.prisma.notificationPreference.findUnique({
         where: {
           userId_category: {
             userId: user.id,
@@ -45,17 +50,21 @@ export class TaskAssignedListener {
         return;
       }
 
-      await this.emailQueue.add('send-email', {
-        recipient: user.email,
-        subject: `New Task Assigned: ${task.title}`,
-        templateData: {
-          fullName: user.fullName,
-          taskTitle: task.title,
-          taskId: task.id,
+      await this.emailQueue.add(
+        'send-email',
+        {
+          recipient: user.email,
+          subject: `New Task Assigned: ${task.title}`,
+          templateData: {
+            fullName: user.fullName,
+            taskTitle: task.title,
+            taskId: task.id,
+          },
         },
-      }, {
-        jobId: `task-assigned-${payload.taskId}-${payload.taskVersion}`,
-      });
+        {
+          jobId: `task-assigned-${payload.taskId}-${payload.taskVersion}`,
+        },
+      );
 
       this.logger.log(`Task-assigned email enqueued for user ${user.id}.`);
     } catch (error) {

@@ -27,4 +27,11 @@ object Dates {
     fun isoDateFromPicker(millis: Long): String = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
 
     fun displayDateFromPicker(millis: Long): String = date.format(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC))
+
+    /** A stored due date as the picker's UTC-midnight millis of its calendar day. */
+    fun pickerMillisFromDue(iso: String?, dateOnly: Boolean?, zone: ZoneId = ZoneId.systemDefault()): Long? = runCatching {
+        val instant = Instant.parse(iso ?: return null)
+        val day = if (dateOnly == true) instant.atZone(ZoneOffset.UTC).toLocalDate() else instant.atZone(zone).toLocalDate()
+        day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }.getOrNull()
 }

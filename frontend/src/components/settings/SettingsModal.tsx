@@ -16,12 +16,17 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-type Tab = 'security' | 'notifications';
+type Tab = 'profile' | 'security' | 'notifications';
 
 export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const { toast } = useFeedback();
   const setAccessToken = useAuthStore((state) => state.setAccessToken);
-  const [tab, setTab] = useState<Tab>('security');
+  const user = useAuthStore((state) => state.user);
+  const setUser = useAuthStore((state) => state.setUser);
+  const [tab, setTab] = useState<Tab>('profile');
+  const [fullName, setFullName] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [saving, setSaving] = useState(false);
@@ -31,6 +36,8 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
+    // Start from the current name each time the dialog opens.
+    queueMicrotask(() => !cancelled && setFullName(useAuthStore.getState().user?.fullName ?? ''));
     api
       .get<Array<{ category: string; emailEnabled: boolean }>>('/users/me/notification-preferences')
       .then((res) => {
@@ -48,7 +55,8 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     setCurrentPassword('');
     setNewPassword('');
     setError('');
-    setTab('security');
+    setProfileError('');
+    setTab('profile');
     onClose();
   };
 
@@ -70,6 +78,21 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     }
   };
 
+  const saveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    setProfileError('');
+    try {
+      const res = await api.patch<{ id: string; email: string; fullName: string }>('/users/me', { fullName: fullName.trim() });
+      setUser(res.data);
+      toast('Profile updated.');
+    } catch (err) {
+      setProfileError(getErrorMessage((err as { response?: { data?: ApiErrorBody } }).response?.data));
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
   const toggleAssignmentEmails = async () => {
     const enabled = !assignmentEmails;
     setAssignmentEmails(enabled);
@@ -83,6 +106,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   };
 
   const tabs: Array<{ id: Tab; label: string }> = [
+    { id: 'profile', label: 'Profile' },
     { id: 'security', label: 'Password' },
     { id: 'notifications', label: 'Notifications' },
   ];
@@ -109,7 +133,24 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           ))}
         </div>
 
-        {tab === 'security' ? (
+        {tab === 'profile' ? (
+          <form id="settings-panel-profile" role="tabpanel" aria-labelledby="settings-tab-profile" onSubmit={saveProfile} className="flex flex-col gap-4">
+            <Alert message={profileError} />
+            <Field label="Full name">
+              {(props) => (
+                <Input {...props} autoComplete="name" required maxLength={100} value={fullName} onChange={(e) => setFullName(e.target.value)} />
+              )}
+            </Field>
+            <Field label="Email" hint="Your sign-in address. It cannot be changed here.">
+              {(props) => <Input {...props} value={user?.email ?? ''} readOnly disabled />}
+            </Field>
+            <div className="flex justify-end">
+              <Button type="submit" variant="primary" loading={savingProfile} disabled={!fullName.trim() || fullName.trim() === user?.fullName}>
+                Save profile
+              </Button>
+            </div>
+          </form>
+        ) : tab === 'security' ? (
           <form id="settings-panel-security" role="tabpanel" aria-labelledby="settings-tab-security" onSubmit={changePassword} className="flex flex-col gap-4">
             <Alert message={error} />
             <Field label="Current password">

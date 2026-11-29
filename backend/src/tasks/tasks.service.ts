@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, ConflictException, ForbiddenException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  ForbiddenException,
+  Logger,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
@@ -9,7 +15,7 @@ import {
   invalidCursor,
   toPage,
 } from '../common/pagination/pagination';
-import { AuditService } from '../common/audit/audit.service'; 
+import { AuditService } from '../common/audit/audit.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -59,7 +65,11 @@ export class TasksService {
   }): void {
     enqueueRiskAssessment(
       this.riskAssessmentQueue,
-      { taskId: task.id, workspaceId: task.workspaceId, taskVersion: task.version },
+      {
+        taskId: task.id,
+        workspaceId: task.workspaceId,
+        taskVersion: task.version,
+      },
       riskAssessmentJobId(task.id, task.version),
       (error) => {
         const { summary, stack } = describeError(error);
@@ -90,7 +100,9 @@ export class TasksService {
         },
       });
       if (!membership || membership.status !== 'ACTIVE') {
-        throw new ForbiddenException('The assignee is not a member of this workspace.');
+        throw new ForbiddenException(
+          'The assignee is not a member of this workspace.',
+        );
       }
     }
 
@@ -152,6 +164,33 @@ export class TasksService {
     return task;
   }
 
+  /**
+   * Soft delete: the row stays for history and risk-model labels (a task
+   * removed before its deadline has no outcome), but no API returns it.
+   */
+  async remove(workspaceId: string, taskId: string, userId: string) {
+    const task = await this.prisma.task.findFirst({
+      where: { id: taskId, workspaceId, deletedAt: null },
+      select: { id: true, title: true },
+    });
+    if (!task) throw new NotFoundException('Task not found.');
+
+    const result = await this.prisma.task.updateMany({
+      where: { id: taskId, workspaceId, deletedAt: null },
+      data: { deletedAt: new Date(), version: { increment: 1 } },
+    });
+    if (result.count !== 1) throw new NotFoundException('Task not found.');
+
+    await this.auditService.log({
+      workspaceId,
+      actorId: userId,
+      entityType: 'TASK',
+      entityId: taskId,
+      action: 'TASK_DELETED',
+      metadata: { title: task.title },
+    });
+  }
+
   async findOneInWorkspace(workspaceId: string, taskId: string) {
     const task = await this.prisma.task.findFirst({
       where: { id: taskId, workspaceId, deletedAt: null },
@@ -179,6 +218,11 @@ export class TasksService {
         workspaceId,
         projectId: query.projectId,
         status: query.status,
+        assigneeId: query.assigneeId,
+        priority: query.priority,
+        ...(query.q?.trim() && {
+          title: { contains: query.q.trim(), mode: 'insensitive' as const },
+        }),
         deletedAt: null,
         ...(after && {
           // The redundant lower bound lets PostgreSQL seek in the index.
@@ -201,7 +245,12 @@ export class TasksService {
     return toPage(rows, limit, (task) => [task.position, task.id]);
   }
 
-  async update(workspaceId: string, taskId: string, userId: string, dto: UpdateTaskDto) {
+  async update(
+    workspaceId: string,
+    taskId: string,
+    userId: string,
+    dto: UpdateTaskDto,
+  ) {
     const task = await this.prisma.task.findFirst({
       where: { id: taskId, workspaceId, deletedAt: null },
     });
@@ -213,7 +262,8 @@ export class TasksService {
     if (task.version !== dto.version) {
       throw new ConflictException({
         code: 'STALE_VERSION',
-        message: 'This task has been updated by another user. Please refresh the page.',
+        message:
+          'This task has been updated by another user. Please refresh the page.',
         currentVersion: task.version,
       });
     }
@@ -228,7 +278,9 @@ export class TasksService {
         },
       });
       if (!membership || membership.status !== 'ACTIVE') {
-        throw new ForbiddenException('The assigned user is not a member of this workspace.');
+        throw new ForbiddenException(
+          'The assigned user is not a member of this workspace.',
+        );
       }
     }
 
@@ -316,7 +368,8 @@ export class TasksService {
 
       throw new ConflictException({
         code: 'STALE_VERSION',
-        message: 'This task has been updated by another user. Please refresh the page.',
+        message:
+          'This task has been updated by another user. Please refresh the page.',
         currentVersion: currentTask.version,
       });
     }
@@ -341,7 +394,11 @@ export class TasksService {
       entityType: 'TASK',
       entityId: updatedTask.id,
       action: 'TASK_UPDATED',
-      metadata: { title: updatedTask.title, status: updatedTask.status, version: updatedTask.version },
+      metadata: {
+        title: updatedTask.title,
+        status: updatedTask.status,
+        version: updatedTask.version,
+      },
     });
 
     if (updatedTask.assigneeId && updatedTask.assigneeId !== task.assigneeId) {

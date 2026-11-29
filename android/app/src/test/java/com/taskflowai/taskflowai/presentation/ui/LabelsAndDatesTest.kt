@@ -41,6 +41,14 @@ class LabelsAndDatesTest {
     }
 
     @Test
+    fun storedDueDatesBecomePickerDays() {
+        // Date-only: the UTC calendar day; timed: the day in the viewer's zone.
+        assertEquals(1_795_824_000_000L, Dates.pickerMillisFromDue("2026-11-28T00:00:00.000Z", true))
+        assertEquals(1_795_910_400_000L, Dates.pickerMillisFromDue("2026-11-28T22:30:00Z", false, ZoneId.of("Europe/Istanbul")))
+        assertNull(Dates.pickerMillisFromDue(null, null))
+    }
+
+    @Test
     fun pickerMillisBecomeCalendarDates() {
         val millis = 1_795_824_000_000L // 2026-11-28T00:00:00Z
         assertEquals("2026-11-28", Dates.isoDateFromPicker(millis))

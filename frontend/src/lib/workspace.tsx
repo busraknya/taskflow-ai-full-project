@@ -7,6 +7,10 @@ export interface WorkspaceSummary {
   name: string;
   slug: string;
   role: 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
+  /** IANA time zone for date-only due dates. */
+  timezone: string;
+  /** Sample workspace with synthetic data. */
+  isDemo?: boolean;
 }
 
 export interface WorkspaceContextValue {
@@ -16,6 +20,8 @@ export interface WorkspaceContextValue {
   canManage: boolean;
   /** Viewers can read but not create or change tasks and comments. */
   canEdit: boolean;
+  /** Reloads the workspace list, e.g. after a rename. */
+  reload: () => Promise<void>;
 }
 
 export const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);

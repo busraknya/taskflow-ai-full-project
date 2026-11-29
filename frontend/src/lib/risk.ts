@@ -24,6 +24,22 @@ export function currentRiskLevel(
   return level && RISK_LEVELS.includes(level) ? (level as RiskLevel) : null;
 }
 
+export interface TaskWarning {
+  code: string;
+  explanation: string;
+}
+
+/**
+ * Early warnings of the latest assessment: plain rules on the task's current
+ * state, shown with or without a model. They are never presented as a prediction.
+ */
+export function currentWarnings(assessments?: ReadonlyArray<{ warnings?: unknown }> | null): TaskWarning[] {
+  const raw = assessments?.[0]?.warnings;
+  return Array.isArray(raw)
+    ? raw.filter((w): w is TaskWarning => typeof w?.code === 'string' && typeof w?.explanation === 'string')
+    : [];
+}
+
 /** Badge tone per level; LOW stays neutral so only real risk draws attention. */
 export const RISK_TONE: Record<RiskLevel, 'neutral' | 'warning' | 'danger'> = {
   LOW: 'neutral',

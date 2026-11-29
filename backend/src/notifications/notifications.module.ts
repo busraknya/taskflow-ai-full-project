@@ -3,6 +3,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { EmailProcessor } from './email.processor';
 import { WorkspaceInvitationListener } from './workspace-invitation.listener';
 import { MailConfigCheck } from './mail-config.check';
+import { PasswordResetListener } from './password-reset.listener';
 
 @Module({
   imports: [
@@ -27,7 +28,12 @@ import { MailConfigCheck } from './mail-config.check';
       },
     }),
   ],
-  providers: [EmailProcessor, WorkspaceInvitationListener, MailConfigCheck],
+  providers: [
+    EmailProcessor,
+    WorkspaceInvitationListener,
+    PasswordResetListener,
+    MailConfigCheck,
+  ],
   exports: [BullModule],
 })
 export class NotificationsModule {}

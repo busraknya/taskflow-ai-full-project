@@ -3,6 +3,9 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
+  HttpCode,
+  HttpStatus,
   Body,
   Param,
   Query,
@@ -65,5 +68,16 @@ export class TasksController {
   ) {
     this.assertCanWrite(req);
     return this.tasksService.update(workspaceId, taskId, req.user.id, dto);
+  }
+
+  @Delete(':taskId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(
+    @Param('workspaceId') workspaceId: string,
+    @Param('taskId') taskId: string,
+    @Req() req: WorkspaceMemberRequest,
+  ) {
+    this.assertCanWrite(req);
+    await this.tasksService.remove(workspaceId, taskId, req.user.id);
   }
 }

@@ -12,6 +12,7 @@ import type { AuthenticatedRequest } from '../common/types/authenticated-request
 import { UsersService } from './users.service';
 import { AuthGuard } from '@nestjs/passport';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateNotificationPreferenceDto } from './dto/update-notification-preference.dto';
 import { setRefreshCookie } from '../auth/refresh-cookie';
 import { SensitiveRateLimit } from '../common/rate-limit/rate-limit.policies';
@@ -25,6 +26,14 @@ export class UsersController {
   @Get()
   async getProfile(@Req() req: AuthenticatedRequest) {
     return this.usersService.getProfile(req.user.id);
+  }
+
+  @Patch()
+  async updateProfile(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: UpdateProfileDto,
+  ) {
+    return this.usersService.updateProfile(req.user.id, dto.fullName);
   }
 
   @Get('notification-preferences')
