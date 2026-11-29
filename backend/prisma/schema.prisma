@@ -49,6 +49,8 @@ enum TaskEventSource {
   API
   OFFLINE_SYNC
   BACKFILL
+  /// Rebuilt from an imported file or generated demo data.
+  IMPORT
 }
 
 /// Outcome of a workspace risk-model training run.
@@ -95,6 +97,7 @@ model User {
   sentWorkspaceInvitations WorkspaceMembership[] @relation("WorkspaceInviter")
   invitationsSent     WorkspaceInvitation[] @relation("InvitationInviter")
   invitationsAccepted WorkspaceInvitation[] @relation("InvitationAcceptor")
+  passwordResetTokens PasswordResetToken[]
 
   @@index([email])
 }
@@ -107,6 +110,8 @@ model RefreshToken {
   tokenHash  String   @unique
   // All tokens produced by rotation from one login share a family.
   familyId   String?
+  // When the session (token family) started; bounds its absolute lifetime.
+  familyCreatedAt DateTime @default(now())
   // Set when this token was rotated (as opposed to revoked by logout/reuse).
   replacedByTokenId String?
   expiresAt  DateTime
@@ -120,6 +125,8 @@ model RefreshToken {
 model Workspace {
   id         String    @id @default(uuid())
   name       String
+  /// Sample workspace with synthetic data (npm run demo:create); shown as "Demo data".
+  isDemo     Boolean   @default(false)
   slug       String    @unique
   /// IANA time zone; date-only due dates end at midnight in this zone.
   timezone  String    @default("UTC")
@@ -189,6 +196,20 @@ model WorkspaceInvitation {
   @@index([workspaceId, email])
   @@index([invitedById])
   @@index([acceptedById])
+}
+
+/// Single-use password reset link. Only the SHA-256 hash of the token is
+/// stored; issuing a new link marks older unused ones as used.
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  @@index([userId])
 }
 
 model Project {
@@ -305,6 +326,8 @@ model RiskAssessment {
   riskLevel   RiskLevel
   riskScore   Float?
   factors     Json
+  /// Early warnings from plain rules (not a prediction), most urgent first.
+  warnings    Json      @default("[]")
   modelVersion String
   computedAt  DateTime  @default(now())
   /// Feature contract used for this assessment (null for legacy rows).
