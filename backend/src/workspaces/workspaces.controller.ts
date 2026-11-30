@@ -25,7 +25,6 @@ import { WorkspaceMemberGuard } from './guards/workspace-member.guard';
 import { PaginationQueryDto } from '../common/pagination/pagination';
 import { AuthRateLimitGuard } from '../common/rate-limit/rate-limit.guard';
 import { SensitiveRateLimit } from '../common/rate-limit/rate-limit.policies';
-import { DemoRestricted } from '../demo/demo-mode';
 
 @Controller('workspaces')
 @UseGuards(AuthGuard('jwt'))
@@ -132,7 +131,6 @@ export class WorkspacesController {
   }
 
   @Patch(':workspaceId/members/:membershipId')
-  @DemoRestricted()
   @UseGuards(WorkspaceMemberGuard)
   async updateMemberRole(
     @Param('workspaceId') workspaceId: string,
@@ -155,7 +153,6 @@ export class WorkspacesController {
   }
 
   @Patch(':workspaceId')
-  @DemoRestricted()
   @UseGuards(WorkspaceMemberGuard)
   async updateSettings(
     @Param('workspaceId') workspaceId: string,
@@ -179,7 +176,6 @@ export class WorkspacesController {
   }
 
   @Delete(':workspaceId/members/:membershipId')
-  @DemoRestricted()
   @UseGuards(WorkspaceMemberGuard)
   async removeMember(
     @Param('workspaceId') workspaceId: string,

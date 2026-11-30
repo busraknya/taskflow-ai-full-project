@@ -28,7 +28,6 @@ import {
   readRefreshCookie,
   setRefreshCookie,
 } from './refresh-cookie';
-import { DemoRestricted } from '../demo/demo-mode';
 
 type AuthenticatedRequest = Request & {
   user: {
@@ -55,7 +54,6 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(AuthRateLimitGuard)
   @Post('password-reset/request')
-  @DemoRestricted()
   async requestPasswordReset(@Body() dto: RequestPasswordResetDto) {
     return this.passwordReset.request(dto.email);
   }
@@ -63,7 +61,6 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(AuthRateLimitGuard)
   @Post('password-reset/confirm')
-  @DemoRestricted()
   async confirmPasswordReset(@Body() dto: ConfirmPasswordResetDto) {
     return this.passwordReset.confirm(dto.token, dto.newPassword);
   }

@@ -14,7 +14,6 @@ import type { WorkspaceMemberRequest } from '../common/types/authenticated-reque
 import { WorkspaceMemberGuard } from '../workspaces/guards/workspace-member.guard';
 import { UpdateRiskModelDto } from './dto/update-risk-model.dto';
 import { RiskModelService } from './risk-model.service';
-import { DemoRestricted } from '../demo/demo-mode';
 
 /** Workspace risk model: status for members, management for owners/admins. */
 @Controller('workspaces/:workspaceId/risk-model')
@@ -28,7 +27,6 @@ export class RiskModelController {
   }
 
   @Patch()
-  @DemoRestricted()
   update(
     @Param('workspaceId') workspaceId: string,
     @Req() req: WorkspaceMemberRequest,
@@ -42,7 +40,6 @@ export class RiskModelController {
   }
 
   @Post('train')
-  @DemoRestricted()
   @HttpCode(202)
   train(
     @Param('workspaceId') workspaceId: string,
@@ -56,7 +53,6 @@ export class RiskModelController {
   }
 
   @Post('rollback')
-  @DemoRestricted()
   @HttpCode(200)
   rollback(
     @Param('workspaceId') workspaceId: string,

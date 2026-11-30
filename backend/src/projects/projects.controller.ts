@@ -15,7 +15,6 @@ import { UpdateProjectDto } from './dto/update-project.dto';
 import type { WorkspaceMemberRequest } from '../common/types/authenticated-request';
 import { AuthGuard } from '@nestjs/passport';
 import { WorkspaceMemberGuard } from '../workspaces/guards/workspace-member.guard';
-import { DemoRestricted } from '../demo/demo-mode';
 
 @Controller('workspaces/:workspaceId/projects')
 @UseGuards(AuthGuard('jwt'), WorkspaceMemberGuard)
@@ -52,7 +51,6 @@ export class ProjectsController {
   }
 
   @Delete(':projectId')
-  @DemoRestricted()
   async remove(
     @Param('workspaceId') workspaceId: string,
     @Param('projectId') projectId: string,

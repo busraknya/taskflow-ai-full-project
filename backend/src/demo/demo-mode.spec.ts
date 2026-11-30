@@ -1,6 +1,15 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { DemoController } from './demo.controller';
-import { DEMO_ACCOUNTS, DemoRestrictedGuard, isDemoMode } from './demo-mode';
+import {
+  DEMO_ACCOUNTS,
+  DEMO_RESTRICTED_ROUTES,
+  DemoRestrictedGuard,
+  isDemoMode,
+} from './demo-mode';
 
 describe('demo mode', () => {
   const original = process.env.DEMO_MODE;
@@ -19,21 +28,61 @@ describe('demo mode', () => {
     expect(isDemoMode()).toBe(true);
   });
 
-  it('lets restricted endpoints run outside demo mode', () => {
+  const context = (method: string, path: string) =>
+    ({
+      getType: () => 'http',
+      switchToHttp: () => ({
+        getRequest: () => ({ method, route: { path } }),
+      }),
+    }) as unknown as ExecutionContext;
+  const guard = new DemoRestrictedGuard();
+  const PASSWORD = '/api/v1/users/me/password';
+
+  it('lets every request through outside demo mode', () => {
     delete process.env.DEMO_MODE;
-    expect(new DemoRestrictedGuard().canActivate()).toBe(true);
+    expect(guard.canActivate(context('PATCH', PASSWORD))).toBe(true);
   });
 
-  it('refuses restricted endpoints in demo mode with DEMO_RESTRICTED', () => {
+  it('refuses restricted routes in demo mode with DEMO_RESTRICTED', () => {
     process.env.DEMO_MODE = 'true';
     try {
-      new DemoRestrictedGuard().canActivate();
+      guard.canActivate(context('PATCH', PASSWORD));
       throw new Error('expected a ForbiddenException');
     } catch (error) {
       expect(error).toBeInstanceOf(ForbiddenException);
       expect((error as ForbiddenException).getResponse()).toMatchObject({
         code: 'DEMO_RESTRICTED',
       });
+    }
+  });
+
+  it('matches method and route exactly in demo mode', () => {
+    process.env.DEMO_MODE = 'true';
+    // Same path, other method; reads; similar but different routes.
+    expect(guard.canActivate(context('GET', '/api/v1/users/me'))).toBe(true);
+    expect(
+      guard.canActivate(
+        context('POST', '/api/v1/workspaces/:workspaceId/tasks'),
+      ),
+    ).toBe(true);
+    expect(
+      guard.canActivate(
+        context('PATCH', '/api/v1/workspaces/:workspaceId/projects/:projectId'),
+      ),
+    ).toBe(true);
+    expect(() =>
+      guard.canActivate(
+        context(
+          'DELETE',
+          '/api/v1/workspaces/:workspaceId/projects/:projectId',
+        ),
+      ),
+    ).toThrow(ForbiddenException);
+  });
+
+  it('lists every restricted route as "METHOD /path"', () => {
+    for (const route of DEMO_RESTRICTED_ROUTES) {
+      expect(route).toMatch(/^(POST|PATCH|PUT|DELETE) \/[a-z]/);
     }
   });
 
