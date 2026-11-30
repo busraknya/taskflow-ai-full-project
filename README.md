@@ -276,10 +276,11 @@ The web app keeps the refresh token in an `HttpOnly`, `SameSite=Strict` cookie t
 
 ### Redis
 
-Redis backs the background-job queue and all rate-limit counters, so it is a production dependency:
+Redis backs the background-job queue and all rate-limit counters, so it is a production dependency. The Compose stack runs [Valkey](https://valkey.io/) 8.1, an open-source (BSD-3-Clause), Redis-compatible server; the `REDIS_*` variables and the `redis` service name are unchanged. You can point `REDIS_HOST` at Redis 7.2+ or Valkey 8+ instead.
 
-- Set `REDIS_PASSWORD` (Compose then starts Redis with `requirepass`); with an empty value Redis runs without authentication.
-- If Redis is unavailable, authentication endpoints (login, register, refresh, logout) and sensitive operations (password change, invitations) return `503`; other API requests continue. Once access tokens expire, web users cannot refresh their session until Redis is back. Plan Redis availability and monitoring accordingly.
+- Set `REDIS_PASSWORD` (Compose then starts the server with `requirepass`); with an empty value it runs without authentication.
+- If Redis is unavailable, login, registration, password change, password reset and invitations return `503` (they must stay rate limited); refreshing and ending sessions keep working, and other API requests continue. Plan Redis availability and monitoring accordingly.
+- **Upgrading from a release that used the `redis:7-alpine` image:** Valkey cannot read data files written by Redis 7.4+, so Compose now stores this data in a new `valkey_data` volume. The data is temporary (queued jobs and rate-limit counters; accounts and tasks live in PostgreSQL), so nothing needs to be moved. After the upgrade you can delete the old `<project>_redis_data` volume with `docker volume rm`.
 
 ### Health checks
 
@@ -483,4 +484,4 @@ See [analysis/sales_readiness_plan.md](analysis/sales_readiness_plan.md) and [an
 
 ## License
 
-No license has been selected for this source-code product yet. All rights remain with the copyright holder unless and until a license is added. Do not assume that this repository grants redistribution, resale, sublicensing, or commercial-use rights. A clear commercial license and third-party license/attribution inventory are required before marketplace release.
+TaskFlow AI is sold through Envato Market (CodeCanyon) under the Regular or Extended License you buy with it. See [LICENSE](LICENSE). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Version history: [CHANGELOG.md](CHANGELOG.md).

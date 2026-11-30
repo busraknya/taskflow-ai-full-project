@@ -18,7 +18,7 @@ from training.registry import ModelRegistry, RegistryError
 
 logger = logging.getLogger("taskflow.ml")
 
-app = FastAPI(title="TaskFlow AI Risk Service", version="2.0")
+app = FastAPI(title="TaskFlow AI Risk Service", version="1.0.0")
 
 
 def _service_token() -> str:

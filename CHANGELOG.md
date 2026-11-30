@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to TaskFlow AI are listed here. Versions follow [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH.
+
+- **PATCH** (1.0.1): bug fixes only.
+- **MINOR** (1.1.0): new features, no breaking changes.
+- **MAJOR** (2.0.0): changes that need extra steps when you upgrade.
+
+Upgrade steps for each version, if any, are written under that version.
+
+## [1.0.0] — Initial release
+
+### Team and tasks
+- Workspaces with roles (Owner, Admin, Member, Viewer). Each workspace's data is kept separate.
+- Projects and Kanban board with status columns, search, filters (assignee, priority) and "Load more" paging.
+- Tasks with priority, assignee, due date, comments, editing and deletion.
+- Email invitations with resend and revoke. Only the invited email address can accept.
+- Activity log for workspace changes.
+- CSV import of existing tasks and their history, with a preview before anything is saved.
+- Profile, project and workspace settings, including the workspace time zone.
+
+### Delay risk (machine learning)
+- Early warnings from the first day (for example "not started 48 hours after creation", "unassigned", "no updates for 7 days").
+- A delay-risk model per workspace that trains itself on that workspace's own history once there is enough data, and retrains as the data grows. A new model goes live only if it beats simple baselines; otherwise no prediction is shown.
+- The main reasons behind each prediction are shown next to it.
+- Optional, clearly labelled "Demo data" workspace with a model trained on synthetic data, so you can see predictions right away.
+
+### Accounts and security
+- Sign-up, sign-in and password reset by email (or a reset link from the command line when email is off).
+- Secure sessions: HttpOnly refresh cookie on the web, encrypted token storage on Android, instant sign-out of all sessions on password change.
+- Rate limits and failed-login limits, security headers (Helmet/CSP), required strong secrets in production.
+
+### Apps
+- Web app (Next.js) with light and dark themes.
+- Android app (Kotlin, Jetpack Compose): board, task details, comments, risk, task creation and editing, offline queue for board moves.
+
+### Deployment
+- Docker Compose setup: PostgreSQL, Valkey (open-source, Redis-compatible), backend, web, ML service.
+- Optional built-in HTTPS proxy (Caddy) with automatic Let's Encrypt certificates.
+- Health checks, automatic database migrations and non-root containers.
+- Optional development mail inbox (Mailpit).

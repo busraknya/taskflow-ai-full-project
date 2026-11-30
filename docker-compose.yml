@@ -14,20 +14,23 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Valkey: open-source (BSD-3-Clause), Redis-compatible. The service and the
+  # REDIS_* variables keep their names, so existing .env files still work.
   redis:
-    image: redis:7-alpine
+    image: valkey/valkey:8.1-alpine
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     command: >
       sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
-        exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD";
+        exec valkey-server --appendonly yes --requirepass "$$REDIS_PASSWORD";
       else
-        exec redis-server --appendonly yes;
+        exec valkey-server --appendonly yes;
       fi'
     volumes:
-      - redis_data:/data
+      # New volume name: Valkey cannot read data files written by Redis 7.4+.
+      - valkey_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then redis-cli -a \"$$REDIS_PASSWORD\" ping; else redis-cli ping; fi"]
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then valkey-cli -a \"$$REDIS_PASSWORD\" ping; else valkey-cli ping; fi"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -191,7 +194,7 @@ services:
 
 volumes:
   postgres_data:
-  redis_data:
+  valkey_data:
   ml-models:
   caddy_data:
   caddy_config:
