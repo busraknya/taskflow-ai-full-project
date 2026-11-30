@@ -17,6 +17,7 @@ import { UsersModule } from './users/users.module';
 import { CommentsModule } from './comments/comments.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module';
+import { DemoController } from './demo/demo.controller';
 
 @Module({
   imports: [
@@ -60,7 +61,7 @@ import { RateLimitModule } from './common/rate-limit/rate-limit.module';
     NotificationsModule,
     RateLimitModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, DemoController],
   providers: [AppService],
 })
 export class AppModule {}

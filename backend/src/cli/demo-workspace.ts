@@ -3,6 +3,7 @@
  *
  *   docker compose exec backend npm run demo:create -- you@example.com
  *   docker compose exec backend npm run demo:remove -- <workspace-slug>
+ *   docker compose exec backend npm run demo:reset -- --yes
  *
  * create: adds a workspace marked as demo data to the given account, with
  * five sample teammates (they cannot sign in), two projects and about five
@@ -12,11 +13,16 @@
  * accuracy on real work.
  *
  * remove: deletes a demo workspace (only workspaces marked as demo data).
+ *
+ * reset: for the public demo server only (DEMO_MODE=true). Deletes ALL data
+ * and recreates the shared demo accounts with a fresh demo workspace. Run it
+ * nightly from cron.
  */
 import { randomBytes, randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { Queue } from 'bullmq';
 import { generateDemoHistory } from '../demo/demo-history';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoMode } from '../demo/demo-mode';
 import { writeTasksWithHistory } from '../imports/write-history';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -33,28 +39,38 @@ const TEAMMATES = [
 ];
 const PROJECTS = ['Website relaunch', 'Mobile app'];
 
-async function create(prisma: PrismaService, email: string): Promise<number> {
-  const owner = await prisma.user.findFirst({
-    where: { email, deletedAt: null, disabledAt: null },
-    select: { id: true },
-  });
-  if (!owner) {
-    console.error(`No active account with the email ${email}.`);
-    return 1;
-  }
+type Role = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
 
+/**
+ * Creates the demo workspace for `ownerId` and queues its model training.
+ * `members` join with their role; MEMBERs also get synthetic tasks.
+ */
+async function seedWorkspace(
+  prisma: PrismaService,
+  ownerId: string,
+  members: { userId: string; role: Role }[] = [],
+): Promise<string> {
   const tag = randomBytes(3).toString('hex');
   const now = new Date();
   // Unusable password and disabled: sample teammates can never sign in.
   const unusable = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
   const teammateIds = TEAMMATES.map(() => randomUUID());
+  const memberAssignees = members
+    .filter((m) => m.role === 'MEMBER')
+    .map((m) => m.userId);
+  // The first teammate stays the overloaded one; real members come next.
+  const assigneeIds = [
+    teammateIds[0],
+    ...memberAssignees,
+    ...teammateIds.slice(1),
+  ];
   const workspaceId = randomUUID();
   const projectIds = PROJECTS.map(() => randomUUID());
   const history = generateDemoHistory({
     now,
     days: 150,
     tasksPerDay: 12,
-    assigneeIds: teammateIds,
+    assigneeIds,
     projects: PROJECTS.length,
     seed: parseInt(tag, 16),
   });
@@ -86,11 +102,18 @@ async function create(prisma: PrismaService, email: string): Promise<number> {
         data: [
           {
             workspaceId,
-            userId: owner.id,
+            userId: ownerId,
             role: 'OWNER',
             status: 'ACTIVE',
             joinedAt: now,
           },
+          ...members.map(({ userId, role }) => ({
+            workspaceId,
+            userId,
+            role,
+            status: 'ACTIVE' as const,
+            joinedAt: now,
+          })),
           ...teammateIds.map((userId) => ({
             workspaceId,
             userId,
@@ -124,7 +147,7 @@ async function create(prisma: PrismaService, email: string): Promise<number> {
 
   // Train on the running backend's queue, exactly like a manual run.
   const run = await prisma.riskModelTraining.create({
-    data: { workspaceId, trigger: 'MANUAL', requestedById: owner.id },
+    data: { workspaceId, trigger: 'MANUAL', requestedById: ownerId },
   });
   const queue = new Queue(RISK_MODEL_QUEUE, {
     connection: {
@@ -154,7 +177,66 @@ async function create(prisma: PrismaService, email: string): Promise<number> {
   console.log(
     'Risk-model training is queued; predictions appear on the board when it finishes.',
   );
-  console.log(`Remove it later with: npm run demo:remove -- demo-${tag}`);
+  return `demo-${tag}`;
+}
+
+async function create(prisma: PrismaService, email: string): Promise<number> {
+  const owner = await prisma.user.findFirst({
+    where: { email, deletedAt: null, disabledAt: null },
+    select: { id: true },
+  });
+  if (!owner) {
+    console.error(`No active account with the email ${email}.`);
+    return 1;
+  }
+  const slug = await seedWorkspace(prisma, owner.id);
+  console.log(`Remove it later with: npm run demo:remove -- ${slug}`);
+  return 0;
+}
+
+async function reset(prisma: PrismaService, confirm: string): Promise<number> {
+  // Two locks, because this deletes everything: demo mode and an explicit flag.
+  if (!isDemoMode()) {
+    console.error(
+      'demo:reset deletes ALL data and only runs when DEMO_MODE=true (public demo servers).',
+    );
+    return 1;
+  }
+  if (confirm !== '--yes') {
+    console.error('Run it as: npm run demo:reset -- --yes');
+    return 2;
+  }
+  const tables = await prisma.$queryRaw<{ tablename: string }[]>`
+    SELECT tablename FROM pg_tables
+    WHERE schemaname = current_schema() AND tablename <> '_prisma_migrations'`;
+  if (tables.length > 0) {
+    const list = tables
+      .map((t) => `"${t.tablename.replace(/"/g, '""')}"`)
+      .join(', ');
+    await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} CASCADE`);
+  }
+
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  const ids = DEMO_ACCOUNTS.map(() => randomUUID());
+  await prisma.user.createMany({
+    data: DEMO_ACCOUNTS.map(({ email, fullName }, i) => ({
+      id: ids[i],
+      email,
+      fullName,
+      passwordHash,
+    })),
+  });
+  await seedWorkspace(
+    prisma,
+    ids[0],
+    DEMO_ACCOUNTS.slice(1).map(({ role }, i) => ({
+      userId: ids[i + 1],
+      role,
+    })),
+  );
+  console.log(
+    `Demo reset done: ${DEMO_ACCOUNTS.map((a) => a.email).join(', ')}.`,
+  );
   return 0;
 }
 
@@ -195,14 +277,16 @@ async function remove(prisma: PrismaService, slug: string): Promise<number> {
 
 async function main(): Promise<number> {
   const [command, arg] = process.argv.slice(2);
-  if ((command !== 'create' && command !== 'remove') || !arg) {
+  const known = ['create', 'remove', 'reset'];
+  if (!known.includes(command) || (command !== 'reset' && !arg)) {
     console.error(
-      'Usage: npm run demo:create -- <owner email>\n       npm run demo:remove -- <workspace slug>',
+      'Usage: npm run demo:create -- <owner email>\n       npm run demo:remove -- <workspace slug>\n       npm run demo:reset -- --yes   (DEMO_MODE=true only; deletes all data)',
     );
     return 2;
   }
   const prisma = new PrismaService();
   try {
+    if (command === 'reset') return await reset(prisma, arg ?? '');
     return command === 'create'
       ? await create(prisma, arg.trim().toLowerCase())
       : await remove(prisma, arg.trim());

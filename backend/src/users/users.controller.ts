@@ -16,6 +16,7 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateNotificationPreferenceDto } from './dto/update-notification-preference.dto';
 import { setRefreshCookie } from '../auth/refresh-cookie';
 import { SensitiveRateLimit } from '../common/rate-limit/rate-limit.policies';
+import { DemoRestricted } from '../demo/demo-mode';
 
 @Controller('users/me')
 @UseGuards(AuthGuard('jwt'))
@@ -29,6 +30,7 @@ export class UsersController {
   }
 
   @Patch()
+  @DemoRestricted()
   async updateProfile(
     @Req() req: AuthenticatedRequest,
     @Body() dto: UpdateProfileDto,
@@ -54,6 +56,7 @@ export class UsersController {
   }
 
   @Patch('password')
+  @DemoRestricted()
   // Limits brute force of the current password with a stolen access token.
   @SensitiveRateLimit('password-change')
   async changePassword(
