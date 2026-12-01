@@ -458,6 +458,23 @@ No model is shipped. Each workspace can learn delay risk from its own task histo
 - **Demo data workspace (optional):** to see predictions on a new installation, run `docker compose exec backend npm run demo:create -- you@example.com`. It adds a workspace marked "Demo data" to that account, with five sample teammates (they cannot sign in), two projects and about five months of synthetic history, and trains its model through the normal pipeline and gates; predictions appear when training finishes, usually within a minute. Every screen of that workspace says the data is generated and that it says nothing about accuracy on your own work. Remove it with `npm run demo:remove -- <workspace slug>`; real workspaces cannot be removed this way.
 - **Storage:** models are stored in the `ml-models` Docker volume. Include it in backups if you want to keep trained models; without it, models are retrained from task history on the next scheduled run. Models of deleted workspaces are removed nightly.
 
+## Live demo mode (public demo servers only)
+
+Use this only for a public demo that anyone can open. **Never enable it on a real installation.**
+
+It is off by default and a normal installation needs no change. All of its server code is in `backend/src/demo/` (the restricted routes are listed in `demo-mode.ts`); the only other piece is the demo panel on the sign-in page, which appears only when demo mode is on.
+
+1. Set `DEMO_MODE=true` in `.env` and start the stack.
+2. Build the demo data: `docker compose exec backend npm run demo:reset -- --yes`. This **deletes all data** and creates three shared accounts (Owner, Member, Viewer; password `demo1234`, emails `owner@demo.test`, `member@demo.test`, `viewer@demo.test`) and a "Demo data" workspace with synthetic history. Its risk model trains within about a minute. The command refuses to run unless `DEMO_MODE=true`.
+3. Reset every night with cron on the server, for example at 03:00:
+   ```
+   0 3 * * * cd /path/to/taskflow && docker compose exec -T backend npm run demo:reset -- --yes
+   ```
+
+In demo mode the sign-in page shows one-click buttons for the three accounts. Actions that would lock other visitors out or break the shared demo are refused with `403 DEMO_RESTRICTED`: changing the profile or password, password reset, workspace settings, changing or removing members, deleting projects, and changing, training or rolling back the risk model. Tasks, comments, projects, invitations and CSV import work normally. Registration stays open; the nightly reset removes those accounts too. Turn off email (`SMTP_HOST` empty) on a demo server.
+
+Visitors share the demo accounts, so they also share the per-user rate limits (300 reads and 120 writes per minute per account).
+
 ## Design system
 
 The web and Android apps share one design system: the same colour tokens (light and dark, following the device setting), type scale, radii and wording. The tokens live in `frontend/src/app/globals.css` and `android/app/src/main/java/com/taskflowai/taskflowai/presentation/ui/theme/Color.kt`; change both together. Every text/background pair meets WCAG AA contrast. Dates are shown in English (`Nov 28, 2026`) in the viewer's time zone; date-only due dates never shift between time zones. Admin screens (members, invitations, activity log, risk-model training) are web-only.

@@ -44,7 +44,9 @@ describeWithInfra('Login lockout resistance (H-4)', () => {
         transform: true,
       }),
     );
-    await app.init();
+    // One listening server: per-request ephemeral servers drop connections
+    // under load (see src/auth/auth-session.spec.ts).
+    await app.listen(0, '127.0.0.1');
     prisma = moduleRef.get(PrismaService);
     redis = new Redis({
       host: process.env.REDIS_HOST,

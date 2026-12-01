@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -12,6 +12,14 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 
+interface DemoAccount {
+  role: string;
+  email: string;
+  password: string;
+}
+
+const ROLE_LABELS: Record<string, string> = { OWNER: 'Owner', MEMBER: 'Member', VIEWER: 'Viewer' };
+
 export default function LoginPage() {
   const router = useRouter();
   const setAuth = useAuthStore((state) => state.setAuth);
@@ -19,13 +27,21 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // Only a live demo server (DEMO_MODE=true) answers; elsewhere it is a 404.
+  const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>([]);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    api
+      .get<{ accounts: DemoAccount[] }>('/demo')
+      .then((res) => setDemoAccounts(res.data.accounts))
+      .catch(() => {});
+  }, []);
+
+  const signIn = async (credentials: { email: string; password: string }) => {
     setError('');
     setLoading(true);
     try {
-      const res = await api.post('/auth/login', { email, password });
+      const res = await api.post('/auth/login', credentials);
       setAuth(res.data.user, res.data.accessToken);
       // Returns to a pending invitation or a safe ?next= path.
       router.push(postLoginPath(window.location.search));
@@ -33,6 +49,11 @@ export default function LoginPage() {
       setError(getErrorMessage((err as { response?: { data?: ApiErrorBody } }).response?.data));
       setLoading(false);
     }
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void signIn({ email, password });
   };
 
   return (
@@ -48,6 +69,34 @@ export default function LoginPage() {
         </>
       }
     >
+      {demoAccounts.length > 0 && (
+        <section aria-labelledby="demo-heading" className="flex flex-col gap-3 rounded-card border border-line bg-subtle p-4">
+          <div>
+            <h2 id="demo-heading" className="text-sm font-semibold text-fg">
+              Live demo
+            </h2>
+            <p className="mt-1 text-[13px] text-fg-muted">
+              Sign in with a sample account. Data resets every night, and account and workspace settings are turned off.
+            </p>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {demoAccounts.map((account) => (
+              <Button
+                key={account.email}
+                size="sm"
+                disabled={loading}
+                onClick={() => {
+                  setEmail(account.email);
+                  setPassword(account.password);
+                  void signIn(account);
+                }}
+              >
+                {ROLE_LABELS[account.role] ?? account.role}
+              </Button>
+            ))}
+          </div>
+        </section>
+      )}
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Alert message={error} />
         <Field label="Email">

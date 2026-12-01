@@ -39,3 +39,4 @@ Upgrade steps for each version, if any, are written under that version.
 - Optional built-in HTTPS proxy (Caddy) with automatic Let's Encrypt certificates.
 - Health checks, automatic database migrations and non-root containers.
 - Optional development mail inbox (Mailpit).
+- Live demo mode (`DEMO_MODE=true`) for public demo servers: one-click demo accounts, restricted settings, nightly reset command.
