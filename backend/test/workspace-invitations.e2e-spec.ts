@@ -390,4 +390,79 @@ describeWithInfra('Workspace invitations against PostgreSQL (SEC-05)', () => {
       MembershipStatus.ACTIVE,
     );
   });
+
+  describe('REGISTRATION_MODE=invite', () => {
+    const original = process.env.REGISTRATION_MODE;
+    beforeEach(() => {
+      process.env.REGISTRATION_MODE = 'invite';
+    });
+    afterAll(() => {
+      process.env.REGISTRATION_MODE = original;
+    });
+
+    const register = (email: string, invitationToken?: string) =>
+      http().post('/api/v1/auth/register').send({
+        email,
+        password: PASSWORD,
+        fullName: 'New Person',
+        invitationToken,
+      });
+
+    it('reports sign-up as invitation-only to clients', async () => {
+      // The suite's database already has accounts, so the first-account rule does not apply.
+      const res = await http().get('/api/v1/auth/registration').expect(200);
+      expect(res.body).toEqual({ mode: 'invite', open: false });
+      process.env.REGISTRATION_MODE = 'open';
+      const open = await http().get('/api/v1/auth/registration').expect(200);
+      expect(open.body).toEqual({ mode: 'open', open: true });
+    });
+
+    it('refuses sign-up without an invitation, also for addresses that already have an account', async () => {
+      const bob = await newUser('bob');
+      const fresh = await register(
+        `sec05-${runId}-stranger-${++seq}@example.test`,
+      ).expect(403);
+      expect(fresh.body.code).toBe('REGISTRATION_CLOSED');
+      // 403, not 409: a closed server does not reveal registered addresses.
+      const existing = await register(bob.email).expect(403);
+      expect(existing.body.code).toBe('REGISTRATION_CLOSED');
+    });
+
+    it('lets the invited address sign up with its link (case-insensitive) and join', async () => {
+      const owner = await newUser('owner');
+      const ws = await newWorkspace(owner);
+      const email = `sec05-${runId}-invited-${++seq}@example.test`;
+      const token = tokenOf(await invite(owner, ws, email).expect(201));
+
+      await register(email.toUpperCase(), token).expect(201);
+      const login = await http()
+        .post('/api/v1/auth/mobile/login')
+        .send({ email: email.toUpperCase(), password: PASSWORD })
+        .expect(200);
+      await accept({ token: login.body.accessToken as string }, token).expect(
+        200,
+      );
+    });
+
+    it('refuses a link used for another address, an unknown link, or a revoked one', async () => {
+      const owner = await newUser('owner');
+      const ws = await newWorkspace(owner);
+      const email = `sec05-${runId}-invited-${++seq}@example.test`;
+      const res = await invite(owner, ws, email).expect(201);
+      const token = tokenOf(res);
+
+      const other = await register(
+        `sec05-${runId}-other-${++seq}@example.test`,
+        token,
+      ).expect(403);
+      expect(other.body.code).toBe('REGISTRATION_CLOSED');
+      await register(email, 'not-a-real-token').expect(403);
+
+      await http()
+        .delete(`/api/v1/workspaces/${ws}/invitations/${res.body.invitationId}`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .expect((r) => expect([200, 204]).toContain(r.status));
+      await register(email, token).expect(403);
+    });
+  });
 });

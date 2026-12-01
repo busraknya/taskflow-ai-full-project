@@ -27,7 +27,8 @@ export interface InvitationCreatedEvent {
 
 const MANAGERS: WorkspaceRole[] = [WorkspaceRole.OWNER, WorkspaceRole.ADMIN];
 
-function hashToken(token: string): string {
+/** Also used by registration to recognise a pending invitation. */
+export function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 

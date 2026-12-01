@@ -19,6 +19,7 @@ import {
   sessionMaxAgeMs,
 } from './refresh-token.util';
 import { ACCESS_TOKEN_TTL, ACCESS_TOKEN_TYPE } from './jwt-config';
+import { assertRegistrationAllowed, registrationStatus } from './registration';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -74,37 +75,47 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-    });
-
-    if (existingUser) {
-      throw new ConflictException({
-        code: 'EMAIL_ALREADY_EXISTS',
-        message: 'This email address is already in use.',
-      });
-    }
-
+    // Hashed before the transaction: bcrypt is slow and must not hold locks.
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
-    const user = await this.prisma.user.create({
-      data: {
-        email: dto.email,
-        fullName: dto.fullName,
-        passwordHash,
-      },
-      select: {
-        id: true,
-        email: true,
-        fullName: true,
-        createdAt: true,
-      },
+    const user = await this.prisma.$transaction(async (tx) => {
+      // Checked first, so a closed server does not reveal which addresses
+      // already have an account.
+      await assertRegistrationAllowed(tx, dto.email, dto.invitationToken);
+
+      const existingUser = await tx.user.findUnique({
+        where: { email: dto.email },
+      });
+      if (existingUser) {
+        throw new ConflictException({
+          code: 'EMAIL_ALREADY_EXISTS',
+          message: 'This email address is already in use.',
+        });
+      }
+
+      return tx.user.create({
+        data: {
+          email: dto.email,
+          fullName: dto.fullName,
+          passwordHash,
+        },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          createdAt: true,
+        },
+      });
     });
 
     return {
       message: 'User created successfully.',
       user,
     };
+  }
+
+  registrationStatus() {
+    return registrationStatus(this.prisma);
   }
 
   async login(dto: LoginDto) {

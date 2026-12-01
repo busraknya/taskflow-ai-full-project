@@ -27,6 +27,7 @@ Upgrade steps for each version, if any, are written under that version.
 
 ### Accounts and security
 - Sign-up, sign-in and password reset by email (or a reset link from the command line when email is off).
+- Invitation-only sign-up by default (`REGISTRATION_MODE=invite`): after the first account, only invited people can create an account. Set `REGISTRATION_MODE=open` to let anyone sign up.
 - Secure sessions: HttpOnly refresh cookie on the web, encrypted token storage on Android, instant sign-out of all sessions on password change.
 - Rate limits and failed-login limits, security headers (Helmet/CSP), required strong secrets in production.
 
