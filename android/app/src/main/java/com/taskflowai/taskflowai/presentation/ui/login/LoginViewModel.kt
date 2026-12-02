@@ -26,6 +26,24 @@ class LoginViewModel : ViewModel() {
     var uiState: LoginState by mutableStateOf(LoginState.Idle)
         private set
 
+    /**
+     * Whether this server lets people sign up without an invitation; null while
+     * unknown. If the check fails the form stays available and the server decides.
+     * Invited people sign up from the link in their invitation (web).
+     */
+    var registrationOpen: Boolean? by mutableStateOf(null)
+        private set
+
+    init {
+        viewModelScope.launch {
+            registrationOpen = try {
+                ApiClient.retrofitService.registrationStatus().body()?.open ?: true
+            } catch (e: Exception) {
+                true
+            }
+        }
+    }
+
     fun login(
         email: String,
         pass: String,

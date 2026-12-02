@@ -1,4 +1,11 @@
-import { IsEmail, IsString, MinLength, Matches } from 'class-validator';
+import {
+  IsEmail,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export class RegisterDto {
   @IsEmail({}, { message: 'Please enter a valid e-mail address.' })
@@ -11,4 +18,10 @@ export class RegisterDto {
 
   @IsString()
   fullName!: string;
+
+  /** From an invitation link; lets invited people sign up when REGISTRATION_MODE=invite. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  invitationToken?: string;
 }

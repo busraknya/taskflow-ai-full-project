@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { getErrorMessage, type ApiErrorBody } from '@/lib/errors';
 import { postLoginPath } from '@/lib/invitations';
+import { useRegistrationOpen } from '@/lib/registration';
 import { useAuthStore } from '@/store/useAuthStore';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { Alert } from '@/components/ui/Alert';
@@ -29,6 +30,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   // Only a live demo server (DEMO_MODE=true) answers; elsewhere it is a 404.
   const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>([]);
+  const registrationOpen = useRegistrationOpen();
 
   useEffect(() => {
     api
@@ -61,12 +63,16 @@ export default function LoginPage() {
       title="Sign in"
       description="Welcome back. Sign in to your workspaces."
       footer={
-        <>
-          New to TaskFlow?{' '}
-          <Link href="/register" className="font-medium text-accent hover:underline">
-            Create an account
-          </Link>
-        </>
+        registrationOpen ? (
+          <>
+            New to TaskFlow?{' '}
+            <Link href="/register" className="font-medium text-accent hover:underline">
+              Create an account
+            </Link>
+          </>
+        ) : registrationOpen === false ? (
+          'New here? Ask a workspace owner or admin to invite you.'
+        ) : undefined
       }
     >
       {demoAccounts.length > 0 && (

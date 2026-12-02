@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.taskflowai.taskflowai.data.local.AppDatabase
@@ -158,13 +159,23 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (registering || resetting) "Already have an account?" else "New to TaskFlow?", style = MaterialTheme.typography.bodyMedium, color = c.fgMuted)
-                GhostButton(if (registering || resetting) "Sign in" else "Create an account", onClick = {
-                    registering = !registering && !resetting
-                    resetting = false
-                    viewModel.clearError()
-                })
+            if (!registering && !resetting && viewModel.registrationOpen == false) {
+                Text(
+                    "New here? Ask a workspace owner or admin to invite you.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.fgMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (registering || resetting || viewModel.registrationOpen == true) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (registering || resetting) "Already have an account?" else "New to TaskFlow?", style = MaterialTheme.typography.bodyMedium, color = c.fgMuted)
+                    GhostButton(if (registering || resetting) "Sign in" else "Create an account", onClick = {
+                        registering = !registering && !resetting
+                        resetting = false
+                        viewModel.clearError()
+                    })
+                }
             }
         }
     }

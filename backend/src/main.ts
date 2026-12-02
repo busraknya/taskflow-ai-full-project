@@ -5,6 +5,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { applySecurityHeaders } from './common/security/security-headers';
 import cookieParser from 'cookie-parser';
 import { sessionMaxAgeMs } from './auth/refresh-token.util';
+import { registrationMode } from './auth/registration';
 import type { Express } from 'express';
 
 async function bootstrap() {
@@ -38,6 +39,7 @@ async function bootstrap() {
 
   // Fail at startup, not on the first sign-in, if the setting is invalid.
   sessionMaxAgeMs();
+  registrationMode();
   // Redis holds rate-limit counters and job data; never run it open in
   // production (go_live M-6).
   if (

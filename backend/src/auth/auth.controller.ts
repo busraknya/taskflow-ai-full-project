@@ -1,5 +1,6 @@
 import {
   Controller,
+  Get,
   Post,
   Body,
   HttpCode,
@@ -63,6 +64,12 @@ export class AuthController {
   @Post('password-reset/confirm')
   async confirmPasswordReset(@Body() dto: ConfirmPasswordResetDto) {
     return this.passwordReset.confirm(dto.token, dto.newPassword);
+  }
+
+  /** Whether the sign-up form is available (see registration.ts). */
+  @Get('registration')
+  registration() {
+    return this.authService.registrationStatus();
   }
 
   @UseGuards(AuthRateLimitGuard)

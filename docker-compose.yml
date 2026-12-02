@@ -89,6 +89,8 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
       SESSION_MAX_AGE_DAYS: ${SESSION_MAX_AGE_DAYS:-90}
+      # invite (default): sign-up needs an invitation, except the first account.
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-invite}
       # Public live-demo servers only: shared demo accounts, restricted settings.
       DEMO_MODE: ${DEMO_MODE:-false}
       SMTP_HOST: ${SMTP_HOST:-}

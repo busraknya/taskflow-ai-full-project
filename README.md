@@ -122,6 +122,8 @@ TaskFlow'u adım adım geliştiriyoruz. Kodda bulunan bir özellik ile test edil
 
 ## Self-hosted setup and technical reference
 
+**Installing TaskFlow on your own server?** Follow the step-by-step [Installation Guide](docs/INSTALL.md). The sections below are the technical reference.
+
 ## What is included
 
 - **Web application:** Next.js, TypeScript, and Tailwind CSS.
@@ -322,7 +324,7 @@ Owners and admins invite people by email address, whether or not the address has
 
 - **The link:** each invitation is a single-use link, `<FRONTEND_URL>/invite#<token>`, valid for 7 days. Only the token's SHA-256 hash is stored. The token sits after `#`, so browsers never send it to a server and it stays out of logs and `Referer` headers.
 - **Delivery:** the link is emailed when email delivery is enabled, and is always shown to the inviter so it can be shared directly.
-- **Accepting:** the recipient opens the link, signs in or creates an account, and joins with the invited role. The link is what authorises joining, because TaskFlow does not verify email addresses: share links only with the intended person.
+- **Accepting:** the recipient opens the link, signs in or creates an account, and joins with the invited role. The link also allows creating an account when sign-up is invitation-only (`REGISTRATION_MODE=invite`, the default). The link is what authorises joining, because TaskFlow does not verify email addresses: share links only with the intended person.
 - **Managing:** owners and admins see pending invitations, can resend (which issues a new link and invalidates the old one) and can revoke. Admins cannot invite or manage admin invitations.
 - **No account enumeration:** the invite response and the pending list are the same for addresses with and without an account.
 - **Upgrading:** invitations created by earlier versions (pending memberships of registered users) can still be accepted from the Workspaces page.
@@ -345,6 +347,12 @@ A short reference of the implemented controls. Current verification status and o
 - Password change revokes all sessions of the user and issues a fresh session to the caller.
 - Logout revokes the session family of the presented refresh token; without a usable cookie (or with another user's cookie) all sessions of the user are revoked.
 - Refresh, login, logout, password change and reuse revocation run under a per-user PostgreSQL row lock (`SELECT ... FOR UPDATE`) so concurrent requests cannot leave a revoked session active.
+
+**Sign-up** (`REGISTRATION_MODE`)
+
+- `invite` (default): only people with a valid invitation can create an account, and only with the invited email address (`POST /auth/register` with `invitationToken`). While the server has no account at all, the first person may sign up, so the installer creates their own account right after installing; a PostgreSQL advisory lock lets only one concurrent sign-up become that first account. Everyone else gets `403 REGISTRATION_CLOSED`, also for addresses that already have an account, so a closed server does not reveal registered addresses.
+- `open`: anyone who can reach the server can create an account and their own workspaces.
+- `GET /auth/registration` returns `{ "mode", "open" }`; the web and Android sign-in screens hide the sign-up link when `open` is false. Android has no invitation screen: invited people sign up from the link in their invitation (web), then sign in on Android.
 
 **Rate limiting** (Redis, atomic fixed window, shared across backend instances)
 
@@ -471,7 +479,7 @@ It is off by default and a normal installation needs no change. All of its serve
    0 3 * * * cd /path/to/taskflow && docker compose exec -T backend npm run demo:reset -- --yes
    ```
 
-In demo mode the sign-in page shows one-click buttons for the three accounts. Actions that would lock other visitors out or break the shared demo are refused with `403 DEMO_RESTRICTED`: changing the profile or password, password reset, workspace settings, changing or removing members, deleting projects, and changing, training or rolling back the risk model. Tasks, comments, projects, invitations and CSV import work normally. Registration stays open; the nightly reset removes those accounts too. Turn off email (`SMTP_HOST` empty) on a demo server.
+In demo mode the sign-in page shows one-click buttons for the three accounts. Actions that would lock other visitors out or break the shared demo are refused with `403 DEMO_RESTRICTED`: changing the profile or password, password reset, workspace settings, changing or removing members, deleting projects, and changing, training or rolling back the risk model. Tasks, comments, projects, invitations and CSV import work normally. Sign-up follows `REGISTRATION_MODE` (invitation-only by default); accounts created by visitors are removed by the nightly reset. Turn off email (`SMTP_HOST` empty) on a demo server.
 
 Visitors share the demo accounts, so they also share the per-user rate limits (300 reads and 120 writes per minute per account).
 
