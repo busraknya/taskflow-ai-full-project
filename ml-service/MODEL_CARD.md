@@ -60,8 +60,6 @@ The unchanged pipeline was run on 9,202 due-dated issues with full change histor
 
 Risk models will be trained on each workspace's own task history, inside the customer's installation, only after a workspace administrator enables training and the workspace has enough usable history. A newly trained model becomes active only after it is evaluated on a later, unseen period and outperforms a simple baseline. Customer data is never sent to an external service and never mixed between workspaces.
 
-The architecture and its implementation stages are documented in `analysis/product_workflows_requirements.md` (section "ML mimarisi").
-
 ## Rules until a validated model exists
 
 - Do not display a risk level, percentage, or likelihood that was not produced by a validated model.

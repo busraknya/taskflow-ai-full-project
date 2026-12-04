@@ -1,0 +1,8 @@
+# Left out of the buyer ZIP built by tools/package.sh (git archive).
+# Internal planning docs, this repository's CI, editor tooling and the
+# packaging script itself are not part of the product.
+/analysis export-ignore
+/.github export-ignore
+/backend/skills-lock.json export-ignore
+/tools/package.sh export-ignore
+/.gitattributes export-ignore

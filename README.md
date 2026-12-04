@@ -1,122 +1,44 @@
-<!-- Language navigation -->
-<p align="right">
-  <a href="#english">English</a> | <a href="#türkçe">Türkçe</a>
-</p>
-
 # TaskFlow AI
 
-<a id="english"></a>
+TaskFlow AI is a self-hosted project and task management app for small and medium-sized teams. It includes a web app, an Android app and a delay-risk model that each workspace trains on its own task history. Everything runs on your own server with Docker; no paid or external services are needed.
 
-## English
+## Features
 
-TaskFlow AI is a project and task management application in development. It is designed to help small and medium-sized teams organize projects, assign work, follow progress, and keep task information in one shared place.
+- **Workspaces and roles:** Owner, Admin, Member and Viewer. Each workspace's data is kept separate.
+- **Projects and Kanban boards:** status columns, search, filters and paging.
+- **Tasks:** priority, assignee, due date, comments, editing and deletion, with a full change history.
+- **Team:** email invitations (resend, revoke), invitation-only sign-up by default, and an activity log.
+- **CSV import** of existing tasks, with a preview before anything is saved.
+- **Delay risk:** early warnings from day one, and a per-workspace model that goes live only after it beats simple baselines on that workspace's own data. Each prediction shows its main reasons.
+- **Android app:** board, task details, comments, risk, task creation and editing, offline queue for board moves.
+- **Security:** secure sessions, rate limits, failed-login limits, security headers and required strong secrets.
+- **Deployment:** Docker Compose with PostgreSQL and Valkey, optional built-in HTTPS (Caddy, automatic Let's Encrypt certificates), health checks and automatic database migrations.
 
-The project brings together a web application, an Android app, a backend, and an experimental machine-learning service.
+## Getting started
 
-### What are we building?
+Follow the [Installation Guide](docs/INSTALL.md). It takes you from the download to a running site with HTTPS, and covers email, the Android app, upgrades and troubleshooting.
 
-With TaskFlow, a team should be able to:
+## Documentation
 
-- Create a shared workspace and manage team members.
-- Organize work into projects and tasks.
-- Assign tasks and set priorities and due dates.
-- Follow the same work information on web and Android.
-- Make supported changes offline on Android and sync them when the connection returns.
-- Explore task-delay risk insights when enough reliable data is available.
-
-TaskFlow is still under active development. The list above describes the intended product experience; it does not mean every flow is production-ready.
-
-### How is it structured?
-
-| Part | Responsibility |
+| Document | What it covers |
 |---|---|
-| Web app | Manage projects and tasks in a browser |
-| Android app | Sign up, follow and create tasks, change status, comment and see delay risk on a phone, including supported offline actions |
-| Backend | Apply the main application rules and handle requests |
-| Database | Store accounts, workspaces, projects, tasks, and related data |
-| Background jobs | Handle work such as notifications and email |
-| ML service | Experiment with task-delay risk assessment |
+| [docs/INSTALL.md](docs/INSTALL.md) | Installation, configuration, upgrades and troubleshooting |
+| [Technical reference](#self-hosted-setup-and-technical-reference) (below) | Configuration details, security controls, API notes |
+| [ml-service/MODEL_CARD.md](ml-service/MODEL_CARD.md) | How the delay-risk model is trained, evaluated and shown |
+| [CHANGELOG.md](CHANGELOG.md) | Version history and upgrade notes |
+| [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Licence terms and third-party components |
 
-**Main technologies:** Next.js and TypeScript for the web app; NestJS and Prisma for the backend; PostgreSQL and Redis for data and background jobs; Kotlin and Jetpack Compose for Android; FastAPI and scikit-learn for the experimental ML service.
+## Project structure
 
-### Machine-learning approach
-
-The goal is to explore whether task information—such as time remaining until a due date and the assignee's workload—can help identify tasks that may be delayed.
-
-No predictive model is included. TaskFlow will learn from each workspace's own task history, inside your installation, and show a delay-risk level only after a model trained on that history has passed evaluation. Until then the apps state that a risk prediction is not available yet, and TaskFlow does not claim verified delay probabilities.
-
-### Project documentation
-
-- [Product overview and roadmap](analysis/product_overview_and_roadmap.md) — the product, its main user journey, and development priorities in plain language.
-- [Detailed workflows and requirements](analysis/product_workflows_requirements.md) — detailed requirements, acceptance scenarios, technical findings, and testing notes.
-- [Go-live audit](analysis/go_live.md) — release readiness, security audit history, verification evidence, and the current go/no-go decision.
-- [Sales readiness plan](analysis/sales_readiness_plan.md) — open blockers and progress toward a sellable source-code release.
-- [ML model card](ml-service/MODEL_CARD.md) — current status of the risk model and the rules for showing predictions.
-
-### Development status
-
-TaskFlow is being developed step by step. We distinguish between code that exists, behavior that has been tested, and features that are ready for real users. See the detailed requirements document for current findings and open work.
-
----
-
-<a id="türkçe"></a>
-
-## Türkçe
-
-TaskFlow AI, küçük ve orta ölçekli ekiplerin projelerini düzenlemesine, görevleri ekip üyelerine atamasına ve işlerin ilerleyişini takip etmesine yardımcı olmak amacıyla geliştirdiğimiz bir proje ve görev yönetimi uygulamasıdır.
-
-Proje; web uygulaması, Android uygulaması, sunucu tarafı ve deneysel bir makine öğrenmesi servisinden oluşur.
-
-### Ne geliştiriyoruz?
-
-TaskFlow ile ekiplerin:
-
-- Ortak bir çalışma alanı oluşturmasını ve ekip üyelerini yönetmesini,
-- İşlerini proje ve görevlere ayırmasını,
-- Görevleri kişilere atamasını, öncelik ve teslim tarihi belirlemesini,
-- Aynı iş bilgilerini web ve Android üzerinden takip etmesini,
-- Android'de desteklenen bazı değişiklikleri internet bağlantısı yokken yapıp bağlantı geldiğinde eşitlemesini,
-- Yeterli ve güvenilir veri oluştuğunda görev gecikme riskine ilişkin değerlendirmelerden yararlanmasını hedefliyoruz.
-
-TaskFlow hâlâ geliştirme aşamasındadır. Bu maddeler hedeflediğimiz ürün deneyimini anlatır; tüm özelliklerin canlı kullanım için hazır olduğu anlamına gelmez.
-
-### Sistem hangi parçalardan oluşuyor?
-
-| Bölüm | Görevi |
+| Folder | Contents |
 |---|---|
-| Web uygulaması | Proje ve görevleri tarayıcıdan yönetmek |
-| Android uygulaması | Telefondan kayıt olmak, görevleri takip etmek ve oluşturmak, durum değiştirmek, yorum yazmak ve gecikme riskini görmek; desteklenen durumlarda çevrimdışı çalışmak |
-| Backend (sunucu) | Uygulamanın temel kurallarını yürütmek ve istekleri işlemek |
-| Veritabanı | Hesap, çalışma alanı, proje, görev ve ilgili bilgileri saklamak |
-| Arka plan işlemleri | Bildirim ve e-posta gibi işleri yürütmek |
-| ML servisi | Görev gecikme riskini değerlendirmeye yönelik denemeler yapmak |
-
-**Kullandığımız başlıca teknolojiler:** Web tarafında Next.js ve TypeScript; sunucu tarafında NestJS ve Prisma; veri ve arka plan işlemlerinde PostgreSQL ve Redis; Android tarafında Kotlin ve Jetpack Compose; deneysel makine öğrenmesi servisinde FastAPI ve scikit-learn.
-
-### Makine öğrenmesi yaklaşımı
-
-Amacımız, teslim tarihine kalan süre ve görevi üstlenen kişinin iş yükü gibi bilgilerden yararlanarak gecikme riski taşıyan görevleri belirlemeyi araştırmak.
-
-Ürünle birlikte bir tahmin modeli gelmez. TaskFlow, her workspace'in kendi görev geçmişinden kurulumunuzun içinde öğrenecek ve gecikme riski seviyesini yalnızca bu geçmişle eğitilmiş bir model değerlendirmeden geçtikten sonra gösterecektir. O zamana kadar uygulamalar risk tahmininin henüz mevcut olmadığını belirtir; TaskFlow doğrulanmış gecikme olasılıkları sunduğunu iddia etmez.
-
-### Proje belgeleri
-
-- [Ürün analizi ve yol haritası](analysis/product_overview_and_roadmap.md) — ürünün amacı, temel kullanıcı akışı ve geliştirme öncelikleri.
-- [Ayrıntılı iş akışları ve gereksinimler](analysis/product_workflows_requirements.md) — gereksinimler, kabul senaryoları, teknik bulgular ve test notları.
-- [Yayına çıkış denetimi](analysis/go_live.md) — yayına hazırlık, güvenlik denetimi geçmişi, doğrulama kanıtları ve güncel GO/NO-GO kararı.
-- [Satışa hazırlık planı](analysis/sales_readiness_plan.md) — satılabilir kaynak kod sürümü için açık engelleyiciler ve ilerleme.
-- [ML model kartı](ml-service/MODEL_CARD.md) — risk modelinin güncel durumu ve tahmin gösterme kuralları.
-
-### Geliştirme durumu
-
-TaskFlow'u adım adım geliştiriyoruz. Kodda bulunan bir özellik ile test edilmiş ve gerçek kullanıcıların kullanımına hazır bir özelliği birbirinden ayrı değerlendiriyoruz. Güncel bulgular ve tamamlanması gereken işler için ayrıntılı gereksinim belgesine bakabilirsiniz.
-
----
-
-<p align="center">
-  <a href="#english">Back to English ↑</a> · <a href="#türkçe">Türkçe bölümüne git</a>
-</p>
-
+| `backend/` | API server (NestJS, Prisma, PostgreSQL) |
+| `frontend/` | Web app (Next.js, TypeScript, Tailwind CSS) |
+| `android/` | Android app (Kotlin, Jetpack Compose) |
+| `ml-service/` | Delay-risk service (FastAPI, scikit-learn) |
+| `deploy/` | HTTPS proxy configuration (Caddy) |
+| `docs/` | Installation guide |
+| `tools/` | Load test and the validation scripts behind the model card |
 
 ---
 
@@ -336,7 +258,7 @@ The migration `20261126120000_session_security` marks all existing refresh token
 
 ## Security controls
 
-A short reference of the implemented controls. Current verification status and open findings are tracked in [analysis/go_live.md](analysis/go_live.md).
+A short reference of the implemented controls.
 
 **Sessions and tokens**
 
@@ -504,8 +426,6 @@ Run the relevant checks from each subproject when changing code. A passing CI ru
 - An attacker guessing passwords from many IP addresses (100 failures within an hour) can still pause logins for that account until the hour ends. Existing sessions are not affected.
 - While Redis is unavailable, login, registration, password change, password reset and invitations return `503` (they must stay rate limited); refreshing and ending sessions keep working.
 - Email delivery, retry behavior, certificate issuance on a real domain (the proxy profile was tested with Caddy's local CA), backup/restore, and full browser/Android user journeys require deployment-specific verification.
-
-See [analysis/sales_readiness_plan.md](analysis/sales_readiness_plan.md) and [analysis/go_live.md](analysis/go_live.md) for the current release blockers and audit history.
 
 ## License
 
