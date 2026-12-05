@@ -12,8 +12,9 @@ This guide takes you from the downloaded ZIP to a running TaskFlow AI on your ow
 6. [Email (optional)](#6-email-optional)
 7. [Android app](#7-android-app)
 8. [Upgrading to a new version](#8-upgrading-to-a-new-version)
-9. [Everyday commands](#9-everyday-commands)
-10. [Troubleshooting](#10-troubleshooting)
+9. [Backup and restore](#9-backup-and-restore)
+10. [Everyday commands](#10-everyday-commands)
+11. [Troubleshooting](#11-troubleshooting)
 
 ---
 
@@ -171,7 +172,7 @@ To publish under your own name, change the app name and package id first (`andro
 
 ## 8. Upgrading to a new version
 
-1. Back up your data first (database and the `ml-models` volume).
+1. Back up your data first (section 9).
 2. Unpack the new ZIP into a new folder and copy your existing `.env` into it. Keep `.env` unchanged: it holds `COMPOSE_PROJECT_NAME`, which connects the new version to your existing data.
 3. Read `CHANGELOG.md` for any upgrade notes.
 4. Stop the old version, then start the new one from the new folder:
@@ -183,7 +184,42 @@ To publish under your own name, change the app name and package id first (`andro
 
 Database changes are applied automatically by the `migrate` service. Never run `docker compose down --volumes` during an upgrade: it deletes all data.
 
-## 9. Everyday commands
+## 9. Backup and restore
+
+A backup is two files: the database (all accounts, workspaces, tasks and comments) and the trained delay-risk models. Run the commands from the folder that contains `docker-compose.yml`, while TaskFlow is running.
+
+**Back up**
+
+```bash
+mkdir -p backups
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > backups/database-$(date +%F).dump
+docker compose exec -T ml-service tar -czf - -C /app/models . > backups/ml-models-$(date +%F).tar.gz
+```
+
+This creates two dated files in `backups/`, for example `database-2026-12-05.dump` and `ml-models-2026-12-05.tar.gz`. TaskFlow keeps running while you back up.
+
+- Copy the files to another place (your computer or another server). A backup that stays only on the same server is lost with the server.
+- Keep a copy of your `.env` in a safe place too. The backup files do not contain it.
+
+**Restore**
+
+Restoring **replaces all current data** on this installation with the backup. To move to a new server, first install TaskFlow there (sections 3 and 4), then copy the two backup files into its `backups/` folder.
+
+Replace the dates in the file names with the date of your backup:
+
+```bash
+docker compose --profile proxy down
+docker compose up --detach --wait postgres
+docker compose exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SET client_min_messages = warning; DROP SCHEMA public CASCADE; CREATE SCHEMA public;" && pg_restore --no-owner --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backups/database-2026-12-05.dump
+docker compose run --rm --no-deps -T ml-service sh -c 'find /app/models -mindepth 1 -delete && tar -xzf - -C /app/models' < backups/ml-models-2026-12-05.tar.gz
+docker compose --profile proxy up --detach --wait
+```
+
+When the last command finishes, sign in with an account from the backup. Passwords are the same as when the backup was taken. If a command prints an error, stop and do not continue with the next one.
+
+A backup from an older version can be restored into a newer version: the last command brings the database up to date automatically.
+
+## 10. Everyday commands
 
 Run these from the folder that contains `docker-compose.yml`.
 
@@ -198,7 +234,7 @@ Run these from the folder that contains `docker-compose.yml`.
 
 Your data lives in Docker volumes and survives stops, restarts and server reboots. TaskFlow starts automatically after a reboot.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 **`docker compose up` stops with "Set … in .env"**
 A required value is missing in `.env`. Fill it in (section 3) and run the command again.

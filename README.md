@@ -134,7 +134,7 @@ PostgreSQL and Redis data are stored in named Docker volumes. **This command per
 docker compose down --volumes
 ```
 
-Back up persistent data before upgrades or destructive maintenance. A production backup/restore procedure must be tested for the target hosting environment; a Docker volume is not a backup.
+Back up persistent data before upgrades or destructive maintenance; a Docker volume is not a backup. The backup and restore commands (database and `ml-models` volume) are in [docs/INSTALL.md](docs/INSTALL.md#9-backup-and-restore). Test a restore on your own hosting environment once.
 
 ## Production deployment notes
 
