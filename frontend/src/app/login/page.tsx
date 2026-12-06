@@ -94,7 +94,8 @@ export default function LoginPage() {
                 onClick={() => {
                   setEmail(account.email);
                   setPassword(account.password);
-                  void signIn(account);
+                  // Only the credentials: the API rejects unknown fields such as role.
+                  void signIn({ email: account.email, password: account.password });
                 }}
               >
                 {ROLE_LABELS[account.role] ?? account.role}
