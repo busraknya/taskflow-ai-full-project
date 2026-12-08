@@ -1,7 +1,8 @@
 # Creates the demo server on Oracle Cloud Always Free (VM.Standard.A1.Flex,
 # 1 OCPU / 6 GB) and keeps retrying while Oracle answers "Out of capacity".
-# Each run retries for almost 6 hours; a new run starts every 6 hours. Once the
-# server exists, the workflow disables itself. Not part of the buyer ZIP
+# Each run retries for almost 6 hours and then starts the next run itself (the
+# 6-hourly schedule is a backup). Once the server exists, the workflow
+# disables itself. Not part of the buyer ZIP
 # (.github is export-ignored).
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
@@ -107,3 +108,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow disable oracle-demo-server.yml --repo "$GITHUB_REPOSITORY"
+
+      # GitHub often delays or skips scheduled runs, which left gaps of many
+      # hours. Each run starts the next one itself; the schedule is a backup.
+      - name: Start the next run
+        if: success() && steps.create.outputs.created != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run oracle-demo-server.yml --repo "$GITHUB_REPOSITORY" --ref main
