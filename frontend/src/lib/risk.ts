@@ -117,7 +117,7 @@ const REASON_TEXT: Record<string, string> = {
 const formatDate = (iso: string | null) => (iso ? formatUtcDate(iso) : '?');
 
 /**
- * The delay-risk state to show for a task (architecture §12). A level is shown
+ * The delay-risk state to show for a task. A level is shown
  * only when it came from this workspace's validated model; otherwise an honest
  * state explains why there is none.
  */

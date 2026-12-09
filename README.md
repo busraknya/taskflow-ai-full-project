@@ -66,11 +66,13 @@ For local development outside Docker, install the versions required by the relev
 
 ## Quick start (Docker)
 
-1. Clone the repository and enter its directory:
+This section is a local trial on your own computer. To install on a server with your domain and HTTPS, follow [docs/INSTALL.md](docs/INSTALL.md) instead.
+
+1. Unpack the downloaded ZIP and enter its folder (the one that contains `docker-compose.yml`):
 
    ```bash
-   git clone https://github.com/busraknya/taskflow-ai-full-project.git
-   cd taskflow-ai-full-project
+   unzip taskflow-ai-*.zip
+   cd taskflow-ai-*/
    ```
 
 2. Create your local environment file:

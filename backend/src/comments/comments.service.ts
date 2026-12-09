@@ -57,7 +57,7 @@ export class CommentsService {
     userId: string,
     dto: CreateCommentDto,
   ) {
-    // 1. Task'ın bu workspace'e ait olduğunu doğrula (Tenant Sınırı)
+    // 1. The task must belong to this workspace (tenant boundary).
     const task = await this.prisma.task.findFirst({
       where: { id: taskId, workspaceId, deletedAt: null },
     });
@@ -100,7 +100,7 @@ export class CommentsService {
       return created;
     });
 
-    // 3. Audit Log kaydı
+    // 3. Audit log entry.
     await this.auditService.log({
       workspaceId,
       actorId: userId,
@@ -115,7 +115,7 @@ export class CommentsService {
   }
 
   async findAllForTask(workspaceId: string, taskId: string) {
-    // Task'ın bu workspace'e ait olduğunu doğrula
+    // The task must belong to this workspace.
     const task = await this.prisma.task.findFirst({
       where: { id: taskId, workspaceId, deletedAt: null },
     });
@@ -141,7 +141,7 @@ export class CommentsService {
     userId: string,
     commentId: string,
   ) {
-    // 1. Task ve yorumun var olduğunu doğrula
+    // 1. The task and the comment must exist.
     const comment = await this.prisma.comment.findFirst({
       where: { id: commentId, taskId, deletedAt: null },
       include: { task: true },
@@ -151,7 +151,7 @@ export class CommentsService {
       throw new NotFoundException('Comment not found.');
     }
 
-    // 2. Kullanıcının rolünü al (OWNER/ADMIN mi?)
+    // 2. Look up the caller's role (OWNER/ADMIN?).
     const membership = await this.prisma.workspaceMembership.findUnique({
       where: { workspaceId_userId: { workspaceId, userId } },
     });
@@ -161,14 +161,14 @@ export class CommentsService {
       (membership.role === 'OWNER' || membership.role === 'ADMIN');
     const isAuthor = comment.authorId === userId;
 
-    // Domain Rules §7 & D-6: Sadece yazar veya ADMIN/OWNER silebilir!
+    // Only the author or an ADMIN/OWNER may delete a comment.
     if (!isAuthor && !isAdminOrOwner) {
       throw new ForbiddenException(
         'You do not have permission to delete this comment.',
       );
     }
 
-    // 3. Soft delete (Domain Rules §1). The conditional update ensures a
+    // 3. Soft delete. The conditional update ensures a
     // concurrent delete records exactly one COMMENT_DELETED event.
     const deletedAt = new Date();
     const deleted = await this.prisma.$transaction(async (tx) => {
