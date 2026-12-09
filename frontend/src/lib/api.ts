@@ -6,10 +6,10 @@ export const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  withCredentials: true, // HttpOnly cookie (refresh token) için zorunlu!
+  withCredentials: true, // Required for the HttpOnly refresh-token cookie.
 });
 
-// 1. İstek Atılmadan Önce Bellekteki Token'ı Ekle
+// Attach the in-memory access token to every request.
 api.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken;
   if (token) {
@@ -18,7 +18,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// 2. Yanıt Geldiğinde 401 (Unauthorized) Yakalanırsa Silent Refresh Yap
+// On a 401 (Unauthorized), refresh the access token silently and retry.
 let isRefreshing = false;
 let failedQueue: Array<{
   resolve: (token: string) => void;
@@ -27,9 +27,9 @@ let failedQueue: Array<{
 
 const REFRESH_URL = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1'}/auth/refresh`;
 
-// Refresh token'lar tek kullanımlık. Başka bir sekme aynı token'ı bir an önce
-// yenilediyse backend REFRESH_TOKEN_ROTATED döner; tarayıcı yeni cookie'yi
-// kısa süre içinde alacağı için bir kez yeniden denenir.
+// Refresh tokens are single-use. If another tab has just rotated the same token,
+// the backend answers REFRESH_TOKEN_ROTATED; the browser receives the new cookie
+// shortly, so the refresh is retried once.
 const requestRefresh = async (): Promise<string> => {
   try {
     const response = await axios.post(REFRESH_URL, {}, { withCredentials: true });
@@ -59,10 +59,10 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    // Eğer hata 401 ise ve daha önce bu istek için retry yapılmadıysa
+    // A 401 on a request that has not been retried yet.
     if (error.response?.status === 401 && !originalRequest._retry) {
       if (isRefreshing) {
-        // Eğer başka bir istek şu an refresh yapıyorsa, sıraya gir
+        // Another request is already refreshing: wait in the queue.
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         })
@@ -79,10 +79,10 @@ api.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        // Arka planda HttpOnly Cookie gönderilerek yeni access token istenir
+        // Request a new access token; the HttpOnly cookie is sent automatically.
         const newAccessToken = await requestRefresh();
 
-        // Yeni token'ı belleğe kaydet
+        // Keep the new token in memory.
         useAuthStore.getState().setAccessToken(newAccessToken);
 
         processQueue(null, newAccessToken);

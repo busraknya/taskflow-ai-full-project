@@ -22,7 +22,7 @@ fun currentWarnings(assessments: List<RiskAssessmentDto>?): List<String> =
     assessments?.firstOrNull()?.warnings.orEmpty().mapNotNull { it.explanation?.takeIf { e -> e.isNotBlank() } }
 
 /**
- * Workspace-level risk state, matching the web app (architecture §12).
+ * Workspace-level risk state, matching the web app.
  * Returns null when nothing needs explaining (levels are shown and the model
  * is calibrated).
  */
