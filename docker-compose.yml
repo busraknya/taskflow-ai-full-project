@@ -48,6 +48,8 @@ services:
     volumes:
       # Workspace risk models, training reports and the active-model pointer.
       - ml-models:/app/models
+    # A small init process as PID 1 reaps finished health-check processes.
+    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -124,8 +126,12 @@ services:
       # Readiness: healthy only when PostgreSQL and Redis are reachable.
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
-      timeout: 5s
+      timeout: 10s
       retries: 5
+      # Failures while starting do not count (small servers start slowly).
+      start_period: 120s
+    # A small init process as PID 1 reaps finished health-check processes.
+    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -146,8 +152,11 @@ services:
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
-      timeout: 5s
+      timeout: 10s
       retries: 5
+      start_period: 120s
+    # A small init process as PID 1 reaps finished health-check processes.
+    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
