@@ -21,6 +21,7 @@ RUN mkdir -p /app/models \
     && chown -R appuser:appuser /app
 USER appuser
 EXPOSE 8000
-HEALTHCHECK --interval=15s --timeout=5s --retries=3 \
+# start-period: failures while starting do not count (small servers start slowly).
+HEALTHCHECK --interval=15s --timeout=10s --start-period=120s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
