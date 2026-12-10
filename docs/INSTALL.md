@@ -33,6 +33,12 @@ TaskFlow does not use any paid or external service. Everything runs on your serv
 
 Install Docker Engine with the Compose plugin by following the official guide for your distribution: <https://docs.docker.com/engine/install/>
 
+To run `docker` without `sudo`, add your user to the `docker` group and sign in to the server again:
+
+```bash
+sudo usermod -aG docker $USER
+```
+
 Check it works:
 
 ```bash
@@ -49,8 +55,11 @@ Both commands must print a version. `docker compose` (with a space) is required;
    ```bash
    sudo mkdir -p /opt/taskflow
    sudo unzip taskflow-ai-*.zip -d /opt/taskflow
+   sudo chown -R "$USER": /opt/taskflow
    cd /opt/taskflow
    ```
+
+   The `chown` line makes the folder yours, so the next steps work without `sudo`.
 
    If the ZIP contains a single top-level folder, `cd` into it: the folder that contains `docker-compose.yml` is the one to work in.
 
