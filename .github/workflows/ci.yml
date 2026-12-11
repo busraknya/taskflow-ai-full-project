@@ -127,11 +127,16 @@ jobs:
       - name: Assemble debug APK
         working-directory: android
         run: ./gradlew assembleDebug
+      # Hardware acceleration for the emulator. Without it the emulator runs in
+      # slow software mode and its package service sometimes dies while the
+      # test app installs ("Broken pipe").
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - name: Run instrumented Room queue tests
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # This hosted runner has no usable KVM device; explicitly allow TCG software emulation.
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_atd
