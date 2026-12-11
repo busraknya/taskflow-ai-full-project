@@ -2,7 +2,7 @@ import { buildTrainingRows } from '../risk-features/labels';
 import { TimelineTask, WorkloadIndex } from '../risk-features/timeline';
 import { assessReadiness } from '../risk-model/readiness';
 import { readinessConfig } from '../risk-model/risk-model.config';
-import { generateDemoHistory } from './demo-history';
+import { DEMO_PROJECTS, generateDemoHistory } from './demo-history';
 
 const now = new Date('2026-11-28T12:00:00Z');
 const assigneeIds = ['a1', 'a2', 'a3', 'a4', 'a5'];
@@ -63,5 +63,21 @@ describe('demo history', () => {
   it('leaves recent tasks open, so the demo has live predictions', () => {
     const open = tasks.filter((t) => t.state.status !== 'DONE');
     expect(open.length).toBeGreaterThan(50);
+  });
+
+  it('gives the open tasks of each project distinct titles that fit the project', () => {
+    for (const [index, project] of DEMO_PROJECTS.entries()) {
+      const open = tasks.filter(
+        (t) => t.projectIndex === index && t.state.status !== 'DONE',
+      );
+      expect(new Set(open.map((t) => t.title)).size).toBe(open.length);
+      const topics = project.topics.map(([topic]) => topic);
+      for (const task of open) {
+        expect(topics.some((topic) => task.title.endsWith(` ${topic}`))).toBe(
+          true,
+        );
+      }
+    }
+    expect(new Set(tasks.map((t) => t.description)).size).toBeGreaterThan(100);
   });
 });

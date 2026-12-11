@@ -1,7 +1,8 @@
 import { cn } from '@/lib/cn';
 
 export function initials(name?: string | null): string {
-  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  // Words that start with a letter or digit, so "Alex Rivera (demo)" gives "AR".
+  const parts = (name ?? '').trim().split(/\s+/).filter((p) => /^[\p{L}\p{N}]/u.test(p));
   if (parts.length === 0) return '?';
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }

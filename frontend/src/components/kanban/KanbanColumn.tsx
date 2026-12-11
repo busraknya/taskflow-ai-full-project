@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { ArrowRight, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { NEXT_STATUS, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, type TaskStatus } from '@/lib/labels';
@@ -22,8 +23,36 @@ interface KanbanColumnProps {
 
 export function KanbanColumn({ status, tasks, hasMore, loadingMore, canEdit, onLoadMore, onOpen, onMove }: KanbanColumnProps) {
   const next = NEXT_STATUS[status];
+  const listRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  // Task count when the last automatic load started. If a load added nothing
+  // (for example it failed), wait for the button instead of retrying forever.
+  const autoLoadedAt = useRef(-1);
+
+  // Loads the next page when the end of the column scrolls into view; the
+  // button stays as a fallback (keyboard, screen readers, failed loads).
+  useEffect(() => {
+    const end = endRef.current;
+    if (!hasMore || loadingMore || !end || autoLoadedAt.current === tasks.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        autoLoadedAt.current = tasks.length;
+        onLoadMore();
+      },
+      { root: listRef.current, rootMargin: '200px' },
+    );
+    observer.observe(end);
+    return () => observer.disconnect();
+  }, [hasMore, loadingMore, onLoadMore, tasks.length]);
+
   return (
-    <section aria-label={STATUS_LABEL[status]} className="flex w-72 shrink-0 flex-col rounded-card bg-subtle/70 lg:w-auto lg:min-w-0 lg:flex-1">
+    // Each column fits the screen and scrolls on its own, so a long column
+    // does not stretch the page.
+    <section
+      aria-label={STATUS_LABEL[status]}
+      className="flex max-h-[calc(100dvh-15rem)] min-h-64 w-72 shrink-0 flex-col rounded-card bg-subtle/70 lg:w-auto lg:min-w-0 lg:flex-1"
+    >
       <header className="flex items-center justify-between px-3 pt-3 pb-2">
         <StatusDot dotClass={STATUS_DOT[status]}>
           <span className="font-medium text-fg">{STATUS_LABEL[status]}</span>
@@ -34,22 +63,24 @@ export function KanbanColumn({ status, tasks, hasMore, loadingMore, canEdit, onL
         </span>
       </header>
 
-      <ul className="flex flex-col gap-2 px-2 pb-2">
-        {tasks.map((task) => (
-          <li key={task.id}>
-            <TaskCard task={task} next={canEdit ? next : undefined} onOpen={onOpen} onMove={onMove} />
-          </li>
-        ))}
-        {tasks.length === 0 && !hasMore && <li className="px-2 py-6 text-center text-[13px] text-fg-subtle">No tasks</li>}
-      </ul>
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <ul className="flex flex-col gap-2 px-2 pb-2">
+          {tasks.map((task) => (
+            <li key={task.id}>
+              <TaskCard task={task} next={canEdit ? next : undefined} onOpen={onOpen} onMove={onMove} />
+            </li>
+          ))}
+          {tasks.length === 0 && !hasMore && <li className="px-2 py-6 text-center text-[13px] text-fg-subtle">No tasks</li>}
+        </ul>
 
-      {hasMore && (
-        <div className="px-2 pb-2">
-          <Button variant="ghost" size="sm" className="w-full" loading={loadingMore} onClick={onLoadMore}>
-            Load more
-          </Button>
-        </div>
-      )}
+        {hasMore && (
+          <div ref={endRef} className="px-2 pb-2">
+            <Button variant="ghost" size="sm" className="w-full" loading={loadingMore} onClick={onLoadMore}>
+              Load more
+            </Button>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

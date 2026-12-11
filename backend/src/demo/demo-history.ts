@@ -55,35 +55,99 @@ export function createRandom(seed: number) {
   };
 }
 
-const VERBS = [
-  'Draft',
-  'Review',
-  'Update',
-  'Design',
-  'Test',
-  'Prepare',
-  'Fix',
-  'Plan',
-  'Write',
-  'Check',
+/** Verbs that read naturally with every topic, and the first sentence each one adds. */
+const VERBS: readonly (readonly [string, string])[] = [
+  [
+    'Review',
+    'Go through the current version and leave comments for the owner.',
+  ],
+  ['Update', 'Bring it in line with the latest product decisions.'],
+  ['Design', 'Agree on the approach with the team before building it.'],
+  ['Test', 'Check it on the main browsers and devices and log any problems.'],
+  ['Fix', 'Fix the problems reported by users last week.'],
+  ['Plan', 'Split the work into small steps and estimate them.'],
+  ['Polish', 'Small visual and wording improvements before the release.'],
+  ['Simplify', 'Remove steps and options that most people never use.'],
+  ['Document', 'Write down how it works so support can answer questions.'],
+  ['Finish', 'Close the remaining open points from the last review.'],
 ];
-const THINGS = [
-  'onboarding emails',
-  'pricing page copy',
-  'release notes',
-  'checkout flow',
-  'API documentation',
-  'customer survey',
-  'sprint report',
-  'error messages',
-  'search filters',
-  'invoice template',
-  'push notifications',
-  'settings screen',
-  'analytics dashboard',
-  'help center article',
-  'login screen',
+
+/**
+ * The demo projects, in the order the demo workspace creates them, each with
+ * topics that fit it. Each topic carries a second sentence of context.
+ */
+export const DEMO_PROJECTS: readonly {
+  name: string;
+  topics: readonly (readonly [string, string])[];
+}[] = [
+  {
+    name: 'Website relaunch',
+    topics: [
+      [
+        'pricing page',
+        'Visitors compare the three plans here before signing up.',
+      ],
+      ['checkout flow', 'Card payments and invoices for yearly plans.'],
+      ['landing page hero', 'The first screen new visitors see.'],
+      [
+        'help center search',
+        'Most support tickets start with a failed search.',
+      ],
+      ['sign-up form', 'Fewer fields should mean more completed sign-ups.'],
+      ['onboarding emails', 'The five emails sent during the first two weeks.'],
+      ['blog layout', 'Articles should read well on phones too.'],
+      ['contact form', 'Requests go to the sales inbox.'],
+      ['cookie banner', 'Needs to meet the new consent rules.'],
+      ['SEO metadata', 'Titles and descriptions for the top 20 pages.'],
+      ['customer stories page', 'Three new case studies are ready to publish.'],
+      ['404 page', 'Help lost visitors find the right page.'],
+      ['footer links', 'Several links still point to the old site.'],
+      ['analytics events', 'We need to know where visitors drop off.'],
+      ['accessibility audit', 'Keyboard navigation and contrast on key pages.'],
+    ],
+  },
+  {
+    name: 'Mobile app',
+    topics: [
+      ['push notifications', 'Reminders for due tasks and new comments.'],
+      ['login screen', 'Includes the "forgot password" path.'],
+      ['offline mode', 'Changes made without a connection must sync later.'],
+      ['settings screen', 'Notification and account preferences.'],
+      ['dark mode', 'Every screen should stay readable in dark mode.'],
+      ['app store screenshots', 'Five screenshots for each store listing.'],
+      ['crash reporting', 'Group crashes by app version and device.'],
+      ['onboarding tour', 'Three short screens for first-time users.'],
+      ['profile screen', 'Name, photo and time zone.'],
+      [
+        'task list performance',
+        'Long lists should scroll smoothly on older phones.',
+      ],
+      ['deep links', 'Links in emails should open the right screen.'],
+      ['biometric sign-in', 'Fingerprint and face unlock where available.'],
+      ['image caching', 'Avatars should not reload on every screen.'],
+      ['tablet layout', 'Use the extra space on larger screens.'],
+      ['release checklist', 'Steps to follow before every store release.'],
+    ],
+  },
 ];
+
+/** Every verb and topic pair of a project once, in a shuffled order. */
+function shuffledTexts(
+  project: (typeof DEMO_PROJECTS)[number],
+  rng: ReturnType<typeof createRandom>,
+) {
+  const pairs = VERBS.flatMap(([verb, lead]) =>
+    project.topics.map(([topic, context]) => ({
+      title: `${verb} ${topic}`,
+      description: `${context} ${lead}`,
+    })),
+  );
+  for (let i = pairs.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.next() * (i + 1));
+    [pairs[i], pairs[j]] = [pairs[j], pairs[i]];
+  }
+  return pairs;
+}
 
 /** Calendar date at UTC midnight, as date-only due dates are stored. */
 const dateOnly = (at: number) => {
@@ -178,14 +242,39 @@ export function generateDemoHistory(options: DemoOptions): DemoTask[] {
       }
     }
 
+    // Two draws the old title picker made, kept so the timings stay the same.
+    rng.next();
+    rng.next();
     tasks.push({
       projectIndex: n % options.projects,
-      title: `${rng.pick(VERBS)} ${rng.pick(THINGS)}`,
-      description: 'Sample task generated for the demo workspace.',
+      title: '',
+      description: '',
       createdAt: new Date(createdAt),
       state: history.state,
       events: history.events,
     });
   }
+  nameTasks(tasks, options);
   return tasks;
+}
+
+/**
+ * Titles and descriptions come from their own random stream, so the timings
+ * (and the model trained on them) do not depend on the wording. Within a
+ * project, the open tasks and then the newest finished ones take the pairs
+ * in order, so the tasks on the board never share a title.
+ */
+function nameTasks(tasks: DemoTask[], options: DemoOptions) {
+  const rng = createRandom(options.seed ^ 0x5eed);
+  for (let p = 0; p < options.projects; p++) {
+    const texts = shuffledTexts(DEMO_PROJECTS[p % DEMO_PROJECTS.length], rng);
+    const own = tasks.filter((t) => t.projectIndex === p).reverse();
+    const ordered = [
+      ...own.filter((t) => t.state.status !== 'DONE'),
+      ...own.filter((t) => t.state.status === 'DONE'),
+    ];
+    ordered.forEach((task, i) => {
+      Object.assign(task, texts[i % texts.length]);
+    });
+  }
 }

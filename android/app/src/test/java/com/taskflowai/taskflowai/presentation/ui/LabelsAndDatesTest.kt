@@ -26,6 +26,8 @@ class LabelsAndDatesTest {
         assertEquals("M", Labels.initials("Mehmet"))
         assertEquals("JS", Labels.initials("  jane  van der  smith "))
         assertEquals("?", Labels.initials(null))
+        assertEquals("AR", Labels.initials("Alex Rivera (demo)"))
+        assertEquals("?", Labels.initials("(demo)"))
     }
 
     @Test
