@@ -47,7 +47,8 @@ object Labels {
 
     /** One or two initials for an avatar. */
     fun initials(name: String?): String {
-        val parts = name.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        // Words that start with a letter or digit, so "Alex Rivera (demo)" gives "AR".
+        val parts = name.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() && it.first().isLetterOrDigit() }
         if (parts.isEmpty()) return "?"
         val first = parts.first().first()
         val last = if (parts.size > 1) parts.last().first().toString() else ""

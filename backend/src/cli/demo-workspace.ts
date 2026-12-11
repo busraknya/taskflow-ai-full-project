@@ -21,7 +21,7 @@
 import { randomBytes, randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { Queue } from 'bullmq';
-import { generateDemoHistory } from '../demo/demo-history';
+import { DEMO_PROJECTS, generateDemoHistory } from '../demo/demo-history';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoMode } from '../demo/demo-mode';
 import { writeTasksWithHistory } from '../imports/write-history';
 import { PrismaService } from '../prisma/prisma.service';
@@ -37,7 +37,7 @@ const TEAMMATES = [
   'Noah Kimura',
   'Lea Duarte',
 ];
-const PROJECTS = ['Website relaunch', 'Mobile app'];
+const PROJECTS = DEMO_PROJECTS.map((p) => p.name);
 
 type Role = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
 
