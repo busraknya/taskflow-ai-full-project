@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -31,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
@@ -38,7 +41,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import com.taskflowai.taskflowai.data.remote.TaskDto
 import com.taskflowai.taskflowai.presentation.ui.Labels
 import com.taskflowai.taskflowai.presentation.ui.components.Avatar
@@ -168,12 +176,30 @@ fun TaskScreen(
         ) {
             val filtered = tasks.filter { it.status == status }
             val hasMore = viewModel.nextCursors[status] != null
+            // A fresh scroll position per tab and project.
+            val listState = key(status, project?.id) { rememberLazyListState() }
+            val scope = rememberCoroutineScope()
+            val nearEnd by remember(listState) {
+                derivedStateOf {
+                    val info = listState.layoutInfo
+                    val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+                    last >= info.totalItemsCount - 3
+                }
+            }
+            val showBackToTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 5 } }
+            // Loads the next page near the end of the list. Keyed on the task count,
+            // so a load that adds nothing (for example it failed) is not retried in a
+            // loop; the button below stays as the fallback.
+            LaunchedEffect(nearEnd, hasMore, filtered.size) {
+                if (nearEnd && hasMore) viewModel.loadMore(status)
+            }
             val riskMessage = workspaceRiskMessage(viewModel.riskModelStatus, tasks.any { currentRiskLevel(it.riskAssessments) != null })
 
             when {
                 viewModel.isLoading && tasks.isEmpty() -> LoadingState("Loading tasks…")
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -226,7 +252,22 @@ fun TaskScreen(
                 }
             }
 
-            if (canEdit && project != null) {
+            val hasCreateButton = canEdit && project != null
+            if (showBackToTop) {
+                SmallFloatingActionButton(
+                    onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                    containerColor = c.surface,
+                    contentColor = c.fgMuted,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 16.dp, bottom = if (hasCreateButton) 88.dp else 16.dp),
+                ) {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Back to top")
+                }
+            }
+
+            if (hasCreateButton) {
                 ExtendedFloatingActionButton(
                     onClick = { onCreateTask(project.id) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },

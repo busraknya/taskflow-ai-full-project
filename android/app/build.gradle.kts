@@ -27,7 +27,9 @@ android {
 
     buildTypes {
         debug {
-            // Emulator-only development endpoint. Physical devices need a reachable host.
+            // Defaults to the emulator-only development endpoint; pass
+            // -PTASKFLOW_API_BASE_URL=https://.../api/v1/ to test against a real server.
+            releaseApiBaseUrl?.let { buildConfigField("String", "API_BASE_URL", "\"$it\"") }
         }
         release {
             buildConfigField("String", "API_BASE_URL", "\"$releaseApiUrlForBuild\"")

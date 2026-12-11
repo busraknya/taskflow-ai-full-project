@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { ArrowRight, TriangleAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ArrowUp, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { NEXT_STATUS, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, type TaskStatus } from '@/lib/labels';
 import { currentRiskLevel, currentWarnings, RISK_TONE } from '@/lib/risk';
@@ -28,6 +28,8 @@ export function KanbanColumn({ status, tasks, hasMore, loadingMore, canEdit, onL
   // Task count when the last automatic load started. If a load added nothing
   // (for example it failed), wait for the button instead of retrying forever.
   const autoLoadedAt = useRef(-1);
+  // Shown once the column has scrolled more than one screen down.
+  const [showTop, setShowTop] = useState(false);
 
   // Loads the next page when the end of the column scrolls into view; the
   // button stays as a fallback (keyboard, screen readers, failed loads).
@@ -51,7 +53,7 @@ export function KanbanColumn({ status, tasks, hasMore, loadingMore, canEdit, onL
     // does not stretch the page.
     <section
       aria-label={STATUS_LABEL[status]}
-      className="flex max-h-[calc(100dvh-15rem)] min-h-64 w-72 shrink-0 flex-col rounded-card bg-subtle/70 lg:w-auto lg:min-w-0 lg:flex-1"
+      className="relative flex max-h-[calc(100dvh-15rem)] min-h-64 w-72 shrink-0 flex-col rounded-card bg-subtle/70 lg:w-auto lg:min-w-0 lg:flex-1"
     >
       <header className="flex items-center justify-between px-3 pt-3 pb-2">
         <StatusDot dotClass={STATUS_DOT[status]}>
@@ -63,7 +65,11 @@ export function KanbanColumn({ status, tasks, hasMore, loadingMore, canEdit, onL
         </span>
       </header>
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div
+        ref={listRef}
+        onScroll={(e) => setShowTop(e.currentTarget.scrollTop > e.currentTarget.clientHeight)}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
         <ul className="flex flex-col gap-2 px-2 pb-2">
           {tasks.map((task) => (
             <li key={task.id}>
@@ -81,6 +87,20 @@ export function KanbanColumn({ status, tasks, hasMore, loadingMore, canEdit, onL
           </div>
         )}
       </div>
+
+      {showTop && (
+        <Button
+          variant="secondary"
+          size="sm"
+          icon
+          aria-label="Back to top"
+          title="Back to top"
+          onClick={() => listRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="absolute right-3 bottom-3 z-20 size-8 rounded-full shadow-md"
+        >
+          <ArrowUp size={16} />
+        </Button>
+      )}
     </section>
   );
 }
