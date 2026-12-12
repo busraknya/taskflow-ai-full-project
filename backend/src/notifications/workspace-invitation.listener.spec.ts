@@ -43,7 +43,7 @@ describe('WorkspaceInvitationListener', () => {
       'send-email',
       {
         recipient: 'new.person@example.com',
-        subject: 'You were invited to Design Team on TaskFlow AI',
+        subject: 'You were invited to Design Team on TaskFlow',
         templateData: {
           type: 'workspace-invitation',
           inviterName: 'Ada',

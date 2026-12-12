@@ -199,6 +199,6 @@ fun BrandRow() {
                 },
         )
         Spacer(Modifier.size(8.dp))
-        Text("TaskFlow AI", style = MaterialTheme.typography.titleMedium, color = c.fg)
+        Text("TaskFlow", style = MaterialTheme.typography.titleMedium, color = c.fg)
     }
 }

@@ -63,7 +63,7 @@ export class EmailProcessor extends WorkerHost {
       const resetUrl = safeHttpUrl(templateData.resetUrl);
       text = [
         `Hello ${templateData.fullName},`,
-        'Someone asked to reset the password of your TaskFlow AI account.',
+        'Someone asked to reset the password of your TaskFlow account.',
         resetUrl
           ? `Open this link to choose a new password (valid for 1 hour, once): ${resetUrl}`
           : 'Request a new link from the sign-in page.',
@@ -71,7 +71,7 @@ export class EmailProcessor extends WorkerHost {
       ].join('\n\n');
       html = [
         `<p>Hello <b>${escapeHtml(templateData.fullName)}</b>,</p>`,
-        '<p>Someone asked to reset the password of your TaskFlow AI account.</p>',
+        '<p>Someone asked to reset the password of your TaskFlow account.</p>',
         resetUrl
           ? `<p><a href="${escapeHtml(resetUrl)}">Choose a new password</a>. The link is valid for 1 hour and works once.</p>`
           : '<p>Request a new link from the sign-in page.</p>',
@@ -86,7 +86,7 @@ export class EmailProcessor extends WorkerHost {
       const invitedBy = inviter ? `${inviter} invited you` : 'You were invited';
       text = [
         templateData.fullName ? `Hello ${templateData.fullName},` : 'Hello,',
-        `${invitedBy} to join ${templateData.workspaceName} on TaskFlow AI.`,
+        `${invitedBy} to join ${templateData.workspaceName} on TaskFlow.`,
         acceptUrl
           ? `Open this link to accept (you can create an account there if you do not have one): ${acceptUrl}`
           : 'Ask the person who invited you for a new invitation link.',
@@ -97,8 +97,8 @@ export class EmailProcessor extends WorkerHost {
           ? `<p>Hello <b>${escapeHtml(templateData.fullName)}</b>,</p>`
           : '<p>Hello,</p>',
         inviter
-          ? `<p><b>${escapeHtml(inviter)}</b> invited you to join <b>${escapeHtml(templateData.workspaceName)}</b> on TaskFlow AI.</p>`
-          : `<p>You were invited to join <b>${escapeHtml(templateData.workspaceName)}</b> on TaskFlow AI.</p>`,
+          ? `<p><b>${escapeHtml(inviter)}</b> invited you to join <b>${escapeHtml(templateData.workspaceName)}</b> on TaskFlow.</p>`
+          : `<p>You were invited to join <b>${escapeHtml(templateData.workspaceName)}</b> on TaskFlow.</p>`,
         acceptUrl
           ? `<p><a href="${escapeHtml(acceptUrl)}">Accept the invitation</a> (you can create an account there if you do not have one).</p>`
           : '<p>Ask the person who invited you for a new invitation link.</p>',

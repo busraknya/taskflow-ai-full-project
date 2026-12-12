@@ -21,6 +21,7 @@
 import { randomBytes, randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { Queue } from 'bullmq';
+import { addDemoComments, demoActivity } from '../demo/demo-activity';
 import { DEMO_PROJECTS, generateDemoHistory } from '../demo/demo-history';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoMode } from '../demo/demo-mode';
 import { writeTasksWithHistory } from '../imports/write-history';
@@ -74,14 +75,31 @@ async function seedWorkspace(
     projects: PROJECTS.length,
     seed: parseInt(tag, 16),
   });
+  const comments = addDemoComments(history, {
+    now,
+    seed: parseInt(tag, 16),
+    authorIds: [ownerId, ...assigneeIds],
+  });
+  // Readable addresses (alex.rivera@…); the tag is added only when another
+  // demo workspace on this server already uses them. .invalid is reserved and
+  // never routable, so no email can reach them.
+  const plainEmails = TEAMMATES.map(
+    (name) =>
+      `${name.toLowerCase().replace(/\s+/g, '.')}@demo.taskflow.invalid`,
+  );
+  const emailsTaken = await prisma.user.count({
+    where: { email: { in: plainEmails } },
+  });
+  const emails = emailsTaken
+    ? plainEmails.map((email) => email.replace('@', `.${tag}@`))
+    : plainEmails;
 
   await prisma.$transaction(
     async (tx) => {
       await tx.user.createMany({
         data: TEAMMATES.map((name, i) => ({
           id: teammateIds[i],
-          // .invalid is reserved and never routable: no email can reach it.
-          email: `demo-${tag}-${i + 1}@demo.taskflow.invalid`,
+          email: emails[i],
           fullName: `${name} (demo)`,
           passwordHash: unusable,
           disabledAt: now,
@@ -132,7 +150,7 @@ async function seedWorkspace(
         })),
       });
 
-      await writeTasksWithHistory(
+      const taskIds = await writeTasksWithHistory(
         tx,
         workspaceId,
         null,
@@ -141,6 +159,22 @@ async function seedWorkspace(
           projectId: projectIds[projectIndex],
         })),
       );
+      await tx.comment.createMany({
+        data: comments.map((c) => ({
+          id: c.id,
+          taskId: taskIds[c.taskIndex],
+          authorId: c.authorId,
+          body: c.body,
+          createdAt: c.createdAt,
+        })),
+      });
+      await tx.auditLogEntry.createMany({
+        data: demoActivity(history, taskIds, comments, {
+          now,
+          days: 3,
+          fallbackActorId: ownerId,
+        }).map((entry) => ({ ...entry, workspaceId })),
+      });
     },
     { timeout: 120_000 },
   );

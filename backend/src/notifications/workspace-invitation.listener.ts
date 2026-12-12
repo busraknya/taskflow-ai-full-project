@@ -32,7 +32,7 @@ export class WorkspaceInvitationListener {
         'send-email',
         {
           recipient: payload.email,
-          subject: `You were invited to ${payload.workspaceName} on TaskFlow AI`,
+          subject: `You were invited to ${payload.workspaceName} on TaskFlow`,
           templateData: {
             type: 'workspace-invitation',
             inviterName: payload.inviterName,
