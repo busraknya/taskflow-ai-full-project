@@ -176,7 +176,8 @@ async function seedWorkspace(
         }).map((entry) => ({ ...entry, workspaceId })),
       });
     },
-    { timeout: 120_000 },
+    // Generous: a 1 GB server needs over two minutes for about 1,800 tasks.
+    { timeout: 600_000 },
   );
 
   // Train on the running backend's queue, exactly like a manual run.
