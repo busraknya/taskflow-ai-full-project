@@ -30,7 +30,7 @@ export class PasswordResetListener {
         'send-email',
         {
           recipient: payload.email,
-          subject: 'Reset your TaskFlow AI password',
+          subject: 'Reset your TaskFlow password',
           templateData: {
             type: 'password-reset',
             fullName: payload.fullName,

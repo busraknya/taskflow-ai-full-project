@@ -65,6 +65,15 @@ describe('demo history', () => {
     expect(open.length).toBeGreaterThan(50);
   });
 
+  it('has a planned backlog in To do for every project', () => {
+    for (const index of DEMO_PROJECTS.keys()) {
+      const todo = tasks.filter(
+        (t) => t.projectIndex === index && t.state.status === 'TODO',
+      );
+      expect(todo.length).toBeGreaterThanOrEqual(8);
+    }
+  });
+
   it('gives the open tasks of each project distinct titles that fit the project', () => {
     for (const [index, project] of DEMO_PROJECTS.entries()) {
       const open = tasks.filter(

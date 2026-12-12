@@ -92,9 +92,9 @@ export default function LoginPage() {
                 size="sm"
                 disabled={loading}
                 onClick={() => {
-                  setEmail(account.email);
-                  setPassword(account.password);
-                  // Only the credentials: the API rejects unknown fields such as role.
+                  // Signs in without filling the form, so the browser does not
+                  // offer to save, or check, a shared demo password. Only the
+                  // credentials: the API rejects unknown fields such as role.
                   void signIn({ email: account.email, password: account.password });
                 }}
               >

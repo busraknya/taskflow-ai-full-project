@@ -397,7 +397,7 @@ Use this only for a public demo that anyone can open. **Never enable it on a rea
 It is off by default and a normal installation needs no change. All of its server code is in `backend/src/demo/` (the restricted routes are listed in `demo-mode.ts`); the only other piece is the demo panel on the sign-in page, which appears only when demo mode is on.
 
 1. Set `DEMO_MODE=true` in `.env` and start the stack.
-2. Build the demo data: `docker compose exec backend npm run demo:reset -- --yes`. This **deletes all data** and creates three shared accounts (Owner, Member, Viewer; password `demo1234`, emails `owner@demo.test`, `member@demo.test`, `viewer@demo.test`) and a "Demo data" workspace with synthetic history. Its risk model trains within about a minute. The command refuses to run unless `DEMO_MODE=true`.
+2. Build the demo data: `docker compose exec backend npm run demo:reset -- --yes`. This **deletes all data** and creates three shared accounts (Owner, Member, Viewer; password `Sample-Team-Tour-26`, emails `owner@demo.test`, `member@demo.test`, `viewer@demo.test`) and a "Demo data" workspace with synthetic history. Its risk model trains within about a minute. The command refuses to run unless `DEMO_MODE=true`.
 3. Reset every night with cron on the server, for example at 03:00:
    ```
    0 3 * * * cd /path/to/taskflow && docker compose exec -T backend npm run demo:reset -- --yes

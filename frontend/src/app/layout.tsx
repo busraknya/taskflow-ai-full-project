@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "TaskFlow AI", template: "%s · TaskFlow AI" },
+  title: { default: "TaskFlow", template: "%s · TaskFlow" },
   description: "Self-hosted task management for teams, with delay-risk prediction trained on your own history.",
 };
 

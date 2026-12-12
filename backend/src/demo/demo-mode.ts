@@ -19,8 +19,12 @@ import type { Request } from 'express';
 
 export const isDemoMode = () => process.env.DEMO_MODE?.trim() === 'true';
 
-/** Public on purpose: the sign-in page lists it next to the accounts. */
-export const DEMO_PASSWORD = 'demo1234';
+/**
+ * Public on purpose: the sign-in page uses it for the one-click buttons. It is
+ * not a common password, so browsers do not warn visitors that it appeared in
+ * a data breach.
+ */
+export const DEMO_PASSWORD = 'Sample-Team-Tour-26';
 
 /** `.test` is reserved and never routable, so no email can reach these. */
 export const DEMO_ACCOUNTS = [

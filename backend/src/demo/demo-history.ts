@@ -254,8 +254,50 @@ export function generateDemoHistory(options: DemoOptions): DemoTask[] {
       events: history.events,
     });
   }
+  addBacklog(tasks, options);
   nameTasks(tasks, options);
   return tasks;
+}
+
+/** Planned tasks per project that nobody has started yet. */
+const BACKLOG_PER_PROJECT = 8;
+
+/**
+ * A planned backlog: tasks added in the last few days and not started yet,
+ * so the To do column looks like a real team's. They come from their own
+ * random stream and stay open, so the history above, and the model trained
+ * on it, do not change.
+ */
+function addBacklog(tasks: DemoTask[], options: DemoOptions) {
+  const rng = createRandom(options.seed ^ 0xb4c106);
+  const now = options.now.getTime();
+  for (let p = 0; p < options.projects; p++) {
+    for (let k = 0; k < BACKLOG_PER_PROJECT; k++) {
+      const createdAt = now - rng.between(0.1, 2.5) * DAY;
+      const history = historyRecorder(
+        {
+          status: 'TODO',
+          priority: rng.pick([0, 0, 1, 1, 2, 3]),
+          assigneeId: rng.pick(options.assigneeIds),
+          dueDate: dateOnly(
+            createdAt + Math.round(rng.between(10, 28)) * DAY,
+          ).toISOString(),
+          dueDateIsDateOnly: true,
+          completedAt: null,
+          commentCount: 0,
+        },
+        new Date(createdAt),
+      );
+      tasks.push({
+        projectIndex: p,
+        title: '',
+        description: '',
+        createdAt: new Date(createdAt),
+        state: history.state,
+        events: history.events,
+      });
+    }
+  }
 }
 
 /**

@@ -30,7 +30,8 @@ export function MemberListTable({ members, currentUserId, canChangeRoles, curren
         {members.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
             <Avatar name={m.user.fullName ?? m.user.email} />
-            <div className="min-w-0 flex-1">
+            {/* The minimum width moves the controls to their own line on phones. */}
+            <div className="min-w-40 flex-1">
               <p className="truncate text-sm font-medium text-fg">
                 {m.user.fullName ?? <span className="font-normal text-fg-muted italic">Invitation pending</span>}
                 {m.user.id === currentUserId && <span className="font-normal text-fg-subtle"> (you)</span>}

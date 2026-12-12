@@ -44,7 +44,8 @@ export function PendingInvitations({ invitations, onResend, onRevoke }: PendingI
       <ul className="divide-y divide-line rounded-card border border-line bg-surface">
         {invitations.map((invitation) => (
           <li key={invitation.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1">
+            {/* The minimum width moves the date and buttons to their own line on phones. */}
+            <div className="min-w-48 flex-1">
               <p className="truncate text-sm text-fg">{invitation.email}</p>
               <p className="text-[13px] text-fg-muted">
                 {ROLE_LABEL[invitation.role] ?? invitation.role}

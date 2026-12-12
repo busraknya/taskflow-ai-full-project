@@ -37,7 +37,7 @@ export async function writeTasksWithHistory(
   actorId: string | null,
   tasks: readonly HistoryTask[],
   firstPosition = 0,
-): Promise<void> {
+): Promise<string[]> {
   const ids = tasks.map(() => randomUUID());
   for (let i = 0; i < tasks.length; i += CHUNK) {
     await tx.task.createMany({
@@ -73,6 +73,8 @@ export async function writeTasksWithHistory(
   for (let i = 0; i < events.length; i += CHUNK) {
     await tx.taskEvent.createMany({ data: events.slice(i, i + CHUNK) });
   }
+  // The new task ids, in the order of `tasks`.
+  return ids;
 }
 
 /** Records state changes as events, using the production diff. */
