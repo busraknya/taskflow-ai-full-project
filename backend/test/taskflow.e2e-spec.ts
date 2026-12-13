@@ -5,7 +5,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from './../src/app.module';
 
-describe('TaskFlow AI Core Invariants (E2E)', () => {
+describe('TaskFlow Core Invariants (E2E)', () => {
   let app: INestApplication;
 
   beforeAll(async () => {

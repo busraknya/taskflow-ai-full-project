@@ -2,7 +2,7 @@
 
 ## Current status
 
-**No predictive model is shipped with TaskFlow AI.** The ML service starts without a model, reports `"model_loaded": false` from `GET /health`, and answers `POST /predict` and `POST /predict/batch` with `503 MODEL_UNAVAILABLE`. The backend stores no prediction in that case, and the web and Android apps show that a risk prediction is not available yet instead of a risk level.
+**No predictive model is shipped with TaskFlow.** The ML service starts without a model, reports `"model_loaded": false` from `GET /health`, and answers `POST /predict` and `POST /predict/batch` with `503 MODEL_UNAVAILABLE`. The backend stores no prediction in that case, and the web and Android apps show that a risk prediction is not available yet instead of a risk level.
 
 The earlier demonstration model (version `v1`) was trained on six hand-authored synthetic examples. It produced results that contradicted basic expectations (for example, a task 30 days overdue was classified as LOW risk), so it has been removed together with its training script. Risk assessments it wrote in existing databases are no longer returned by the API.
 

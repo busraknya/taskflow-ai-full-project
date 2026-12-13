@@ -1,6 +1,6 @@
-# TaskFlow AI
+# TaskFlow
 
-TaskFlow AI is a self-hosted project and task management app for small and medium-sized teams. It includes a web app, an Android app and a delay-risk model that each workspace trains on its own task history. Everything runs on your own server with Docker; no paid or external services are needed.
+TaskFlow is a self-hosted project and task management app for small and medium-sized teams. It includes a web app, an Android app and a delay-risk model that each workspace trains on its own task history. Everything runs on your own server with Docker; no paid or external services are needed.
 
 ## Features
 
@@ -71,8 +71,8 @@ This section is a local trial on your own computer. To install on a server with 
 1. Unpack the downloaded ZIP and enter its folder (the one that contains `docker-compose.yml`):
 
    ```bash
-   unzip taskflow-ai-*.zip
-   cd taskflow-ai-*/
+   unzip taskflow-*.zip
+   cd taskflow-*/
    ```
 
 2. Create your local environment file:
@@ -431,4 +431,4 @@ Run the relevant checks from each subproject when changing code. A passing CI ru
 
 ## License
 
-TaskFlow AI is sold through Envato Market (CodeCanyon) under the Regular or Extended License you buy with it. See [LICENSE](LICENSE). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Version history: [CHANGELOG.md](CHANGELOG.md).
+TaskFlow is sold through Envato Market (CodeCanyon) under the Regular or Extended License you buy with it. See [LICENSE](LICENSE). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Version history: [CHANGELOG.md](CHANGELOG.md).

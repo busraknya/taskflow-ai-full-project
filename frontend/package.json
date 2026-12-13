@@ -26,5 +26,5 @@
     "tailwindcss": "^4",
     "typescript": "^5"
   },
-  "description": "TaskFlow AI multi-tenant project management platform with offline-first Android app and ML task risk scoring."
+  "description": "TaskFlow multi-tenant project management platform with offline-first Android app and ML task risk scoring."
 }

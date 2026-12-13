@@ -1,8 +1,8 @@
 # Validation on real issue histories
 
 Offline checks of the delay-risk pipeline and the early-warning rules on real
-work, using public Jira servers. These scripts are not part of the product
-and nothing here is shipped.
+work, using public Jira servers. The app does not use these scripts; they
+are included so you can check how the published results were produced.
 
 ## Data
 

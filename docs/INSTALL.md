@@ -1,6 +1,6 @@
-# TaskFlow AI — Installation Guide
+# TaskFlow — Installation Guide
 
-This guide takes you from the downloaded ZIP to a running TaskFlow AI on your own server with HTTPS. It assumes basic Linux command-line skills. For deeper technical details, see [README.md](../README.md).
+This guide takes you from the downloaded ZIP to a running TaskFlow on your own server with HTTPS. It assumes basic Linux command-line skills. For deeper technical details, see [README.md](../README.md).
 
 **Contents**
 
@@ -54,7 +54,7 @@ Both commands must print a version. `docker compose` (with a space) is required;
 
    ```bash
    sudo mkdir -p /opt/taskflow
-   sudo unzip taskflow-ai-*.zip -d /opt/taskflow
+   sudo unzip taskflow-*.zip -d /opt/taskflow
    sudo chown -R "$USER": /opt/taskflow
    cd /opt/taskflow
    ```
