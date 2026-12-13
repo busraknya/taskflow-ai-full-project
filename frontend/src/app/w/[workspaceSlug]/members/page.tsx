@@ -19,7 +19,7 @@ import { PageLoader } from '@/components/ui/Spinner';
 interface IssuedLink {
   email: string;
   acceptUrl: string;
-  emailDelivery: 'queued' | 'disabled';
+  emailDelivery: 'queued' | 'failing' | 'disabled';
 }
 
 const errorBody = (err: unknown) => (err as { response?: { data?: ApiErrorBody } }).response?.data;

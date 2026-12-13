@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { getErrorMessage, type ApiErrorBody } from '@/lib/errors';
-import { postLoginPath } from '@/lib/invitations';
+import { pendingInvitation, postLoginPath } from '@/lib/invitations';
 import { useRegistrationOpen } from '@/lib/registration';
 import { useAuthStore } from '@/store/useAuthStore';
 import { AuthLayout } from '@/components/layout/AuthLayout';
@@ -31,6 +31,11 @@ export default function LoginPage() {
   // Only a live demo server (DEMO_MODE=true) answers; elsewhere it is a 404.
   const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>([]);
   const registrationOpen = useRegistrationOpen();
+  // Someone who opened an invitation link but has no account yet must be able
+  // to sign up from here, even on an invite-only server. Read lazily: the
+  // server render has no sessionStorage, and the footer waits for
+  // registrationOpen anyway, so the first render does not depend on it.
+  const [invited] = useState(() => typeof window !== 'undefined' && Boolean(pendingInvitation()));
 
   useEffect(() => {
     api
@@ -63,7 +68,14 @@ export default function LoginPage() {
       title="Sign in"
       description="Welcome back. Sign in to your workspaces."
       footer={
-        registrationOpen ? (
+        invited && registrationOpen !== null ? (
+          <>
+            Invited and new to TaskFlow?{' '}
+            <Link href={`/register?next=${encodeURIComponent('/invite')}`} className="font-medium text-accent hover:underline">
+              Create an account
+            </Link>
+          </>
+        ) : registrationOpen ? (
           <>
             New to TaskFlow?{' '}
             <Link href="/register" className="font-medium text-accent hover:underline">

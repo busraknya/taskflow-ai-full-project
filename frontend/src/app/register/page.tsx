@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -29,6 +29,15 @@ export default function RegisterPage() {
   // does not depend on it (registrationOpen is still null then).
   const [invitationToken] = useState(() => (typeof window === 'undefined' ? null : pendingInvitation()));
   const closed = registrationOpen === false && !invitationToken;
+  // Coming from the sign-in page, the invited address is not in the URL:
+  // read it from the invitation, since only that address can sign up with it.
+  useEffect(() => {
+    if (!invitationToken || searchParams.get('email')) return;
+    api
+      .post<{ email: string }>('/invitations/preview', { token: invitationToken })
+      .then((res) => setEmail((current) => current || res.data.email))
+      .catch(() => undefined);
+  }, [invitationToken, searchParams]);
   // First account on a fresh invite-only server: prove access to the server's .env.
   const askSetupCode = Boolean(registration?.setupCode) && !invitationToken;
 

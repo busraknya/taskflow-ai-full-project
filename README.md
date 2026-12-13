@@ -323,7 +323,7 @@ All paths are relative to `/api/v1`. Web clients use the refresh cookie; mobile 
 | `GET /users/me` | Bearer token | `200` `{ id, email, fullName, avatarUrl }` | The signed-in profile |
 | `POST /auth/password-reset/request` | `{ email }` | `200` `{ message }` | Same answer for every address |
 | `POST /auth/password-reset/confirm` | `{ token, newPassword }` | `200` `{ message }` | `400 INVALID_RESET_TOKEN` for used, expired or unknown links; all sessions revoked |
-| `POST /workspaces/:workspaceId/members/invite` | Bearer token (owner/admin), `email`, `role` | `201` `{ message, invitationId, email, role, invitationExpiresAt, acceptUrl, emailDelivery }` | Same response whether or not the address has an account; `emailDelivery` is `queued` or `disabled` |
+| `POST /workspaces/:workspaceId/members/invite` | Bearer token (owner/admin), `email`, `role` | `201` `{ message, invitationId, email, role, invitationExpiresAt, acceptUrl, emailDelivery }` | Same response whether or not the address has an account; `emailDelivery` is `queued`, `failing` (SMTP is set but the server refused the last check or send) or `disabled` |
 | `GET /workspaces/:workspaceId/invitations` | Bearer token (owner/admin) | `200` open invitations | Includes expired ones (`expired: true`) until renewed or revoked |
 | `POST /workspaces/:workspaceId/invitations/:id/resend` | Bearer token (owner/admin) | `201` new `acceptUrl` | The previous link stops working |
 | `DELETE /workspaces/:workspaceId/invitations/:id` | Bearer token (owner/admin) | `200` | The link stops working |
