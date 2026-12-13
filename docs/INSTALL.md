@@ -242,6 +242,7 @@ Run these from the folder that contains `docker-compose.yml`.
 | Start again | `docker compose --profile proxy up --detach --wait` |
 | Apply `.env` changes | `docker compose --profile proxy up --build --detach --wait` |
 | Health check | `curl https://tasks.example.com/api/v1/health/ready` |
+| Check the data for problems (read-only) | `docker compose exec backend npm run db:check` |
 
 Your data lives in Docker volumes and survives stops, restarts and server reboots. TaskFlow starts automatically after a reboot.
 
@@ -287,4 +288,4 @@ This is the default (`REGISTRATION_MODE=invite`). Invite the person from the **M
 **Emails are not sent**
 See section 6 and check `docker compose logs backend | grep -i smtp`.
 
-When asking for support, include the output of `docker compose ps` and the relevant logs. Remove any passwords or secrets first.
+When asking for support, include the output of `docker compose ps`, `docker compose exec backend npm run db:check` and the relevant logs. Remove any passwords or secrets first.

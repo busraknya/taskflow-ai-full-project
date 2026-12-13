@@ -363,6 +363,13 @@ Lengths are counted as JavaScript string length, so some characters such as emoj
 - Task changes (status, due date, assignee, priority) and comment additions/deletions are recorded in an append-only `TaskEvent` history in the same database transaction as the change. Offline Android changes include the device time as `clientOccurredAt`; the server time remains authoritative. The history is the foundation for workspace-local model training and is not exposed through the API yet.
 - Upgrading: the migration treats existing due dates as calendar dates and backfills history from audit records plus one snapshot per task.
 
+## Data-quality checks
+
+`prisma/data-quality/` (in `backend/`) holds ten SQL checks. Each file is one `SELECT` that returns the rows breaking one rule (the first comment line states the rule, the next lines why it matters); no rows means the rule holds. They cover what the schema cannot enforce on its own: tasks, events and assignees staying inside their workspace, `DONE` matching `completedAt`, timestamps in a possible order, each task equal to the replay of its `TaskEvent` history, no live tasks in deleted projects, valid stored risk probabilities, consistent invitation states, and an active owner in every workspace.
+
+- `docker compose exec backend npm run db:check` runs them in a `READ ONLY` transaction and prints each rule as `OK` or `FAIL` with up to five offending rows. Exit code 0 = all pass, 1 = a rule is broken, 2 = the checks could not run.
+- `test/data-quality.e2e-spec.ts` drives the app through the API (status changes, reassignments, comments, CSV import, removing a member, deleting a project), expects all ten checks to pass, then breaks the data once per rule and expects that check to report it.
+
 ## Delay-risk model (per workspace)
 
 No model is shipped. Each workspace can learn delay risk from its own task history, on your server, after an owner or admin turns training on.
