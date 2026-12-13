@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { toEventRows } from '../task-events/task-history';
 import { CreateWorkspaceDto } from './dto/create-workspace.dto';
 import { UpdateWorkspaceSettingsDto } from './dto/update-workspace-settings.dto';
 import { WorkspaceRole, MembershipStatus } from '@prisma/client';
@@ -340,8 +341,39 @@ export class WorkspacesService {
       }
     }
 
-    return this.prisma.workspaceMembership.delete({
-      where: { id: targetMembershipId },
+    // Open work assigned to the removed person becomes unassigned, recorded as
+    // ASSIGNEE_CHANGED so the task history (and the risk model) stays exact.
+    return this.prisma.$transaction(async (tx) => {
+      const userId = targetMembership.userId;
+      const tasks = await tx.task.findMany({
+        where: { workspaceId, assigneeId: userId, deletedAt: null },
+        select: { id: true },
+      });
+      if (tasks.length > 0) {
+        const ids = tasks.map((t) => t.id);
+        await tx.task.updateMany({
+          where: { id: { in: ids }, assigneeId: userId },
+          data: { assigneeId: null, version: { increment: 1 } },
+        });
+        const occurredAt = new Date();
+        await tx.taskEvent.createMany({
+          data: ids.flatMap((taskId) =>
+            toEventRows(
+              [
+                {
+                  type: 'ASSIGNEE_CHANGED',
+                  oldValue: { assigneeId: userId },
+                  newValue: { assigneeId: null },
+                },
+              ],
+              { workspaceId, taskId, actorId: actorUserId, occurredAt },
+            ),
+          ),
+        });
+      }
+      return tx.workspaceMembership.delete({
+        where: { id: targetMembershipId },
+      });
     });
   }
 

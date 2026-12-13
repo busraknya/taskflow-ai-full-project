@@ -17,7 +17,11 @@ Upgrade steps for each version, if any, are written under that version.
 - Email invitations with resend and revoke. Only the invited email address can accept.
 - Activity log for workspace changes.
 - CSV import of existing tasks and their history, with a preview before anything is saved.
+- Deleting a project also deletes its tasks. Removing a member unassigns their open tasks (recorded in the task history).
 - Profile, project and workspace settings, including the workspace time zone.
+
+### Operations
+- `npm run db:check`: ten read-only SQL data-quality checks (workspace boundaries, task history consistency, timestamps, risk predictions, invitations, owners).
 
 ### Delay risk (machine learning)
 - Early warnings from the first day (for example "not started 48 hours after creation", "unassigned", "no updates for 7 days").

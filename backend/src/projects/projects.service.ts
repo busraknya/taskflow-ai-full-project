@@ -93,9 +93,19 @@ export class ProjectsService {
       throw new NotFoundException('Project not found.');
     }
 
-    return this.prisma.project.update({
-      where: { id: projectId },
-      data: { deletedAt: new Date() },
-    });
+    // The project's tasks go with it: otherwise they stay reachable by id and
+    // in workspace-wide task lists although their board is gone.
+    const deletedAt = new Date();
+    const [deleted] = await this.prisma.$transaction([
+      this.prisma.project.update({
+        where: { id: projectId },
+        data: { deletedAt },
+      }),
+      this.prisma.task.updateMany({
+        where: { projectId, workspaceId, deletedAt: null },
+        data: { deletedAt, version: { increment: 1 } },
+      }),
+    ]);
+    return deleted;
   }
 }
