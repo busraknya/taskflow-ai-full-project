@@ -78,7 +78,7 @@ async function main() {
     data: {
       workspaceId: workspace.id,
       name: 'V1 Launch',
-      description: 'TaskFlow AI initial release project',
+      description: 'TaskFlow initial release project',
       tasks: {
         create: [
           {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the buyer ZIP: dist/taskflow-ai-<version>.zip
+# Builds the buyer ZIP: dist/taskflow-<version>.zip
 #
 #   tools/package.sh          # from the current commit
 #   tools/package.sh v1.0.0   # from a tag or any other commit
@@ -38,7 +38,7 @@ if [ "$backend" != "$frontend" ] || [ "$backend" != "$android" ]; then
 fi
 git show "$ref:CHANGELOG.md" | grep -q "^## \[$backend\]" || fail "CHANGELOG.md has no section for $backend"
 
-name="taskflow-ai-$backend"
+name="taskflow-$backend"
 out="dist/$name.zip"
 mkdir -p dist
 rm -f "$out"
@@ -60,6 +60,17 @@ if [ -n "$forbidden" ]; then
   rm -f "$out"
   fail "files that must not be shipped were found (ZIP deleted):
 $forbidden"
+fi
+
+# Only these docs go to buyers; any other .md is internal and must not ship.
+allowed_docs="README.md CHANGELOG.md THIRD_PARTY_NOTICES.md docs/INSTALL.md ml-service/MODEL_CARD.md
+tools/loadtest/README.md tools/validation/README.md"
+extra_docs=$(printf '%s\n' "$files" | grep -iE '\.md$' | sed "s|^$name/||" \
+  | grep -vxF -f <(printf '%s\n' $allowed_docs) || true)
+if [ -n "$extra_docs" ]; then
+  rm -f "$out"
+  fail "unexpected .md files in ZIP (ZIP deleted); add them to allowed_docs only if buyers need them:
+$extra_docs"
 fi
 
 for required in LICENSE README.md CHANGELOG.md THIRD_PARTY_NOTICES.md docs/INSTALL.md \

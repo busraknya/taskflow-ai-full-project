@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to TaskFlow AI are listed here. Versions follow [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH.
+All notable changes to TaskFlow are listed here. Versions follow [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH.
 
 - **PATCH** (1.0.1): bug fixes only.
 - **MINOR** (1.1.0): new features, no breaking changes.

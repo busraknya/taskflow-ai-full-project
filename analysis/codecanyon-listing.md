@@ -12,8 +12,8 @@ pages refuse automated access. The upload form shows the current limits.
 
 Pick one (shorter is better in search results):
 
-- `TaskFlow AI - Self-Hosted Project Management with Delay-Risk Prediction`
-- `TaskFlow AI - Team Task Manager (Web + Android) with Delay-Risk Prediction`
+- `TaskFlow - Self-Hosted Project Management with Delay-Risk Prediction`
+- `TaskFlow - Team Task Manager (Web + Android) with Delay-Risk Prediction`
 
 ## 2. Category and attributes
 
@@ -44,7 +44,7 @@ delay prediction
 
 ---
 
-**TaskFlow AI** is a self-hosted project and task management app for small and
+**TaskFlow** is a self-hosted project and task management app for small and
 medium-sized teams. It comes with a web app, an Android app and a delay-risk
 model that each workspace trains on its own task history.
 

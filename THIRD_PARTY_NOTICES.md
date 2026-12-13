@@ -1,8 +1,8 @@
 # Third-party notices
 
-TaskFlow AI is built on open-source software. This file lists the third-party components it uses and their licenses. Each component stays under its own license; the TaskFlow AI license (see `LICENSE`) does not change those terms.
+TaskFlow is built on open-source software. This file lists the third-party components it uses and their licenses. Each component stays under its own license; the TaskFlow license (see `LICENSE`) does not change those terms.
 
-The package does not include these components' code. Docker, npm, pip and Gradle download them when you build or install TaskFlow AI. The lists below were taken from the lock files for version 1.0.0. Updating dependencies can change them.
+The package does not include these components' code. Docker, npm, pip and Gradle download them when you build or install TaskFlow. The lists below were taken from the lock files for version 1.0.0. Updating dependencies can change them.
 
 ## Data
 
