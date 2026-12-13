@@ -50,6 +50,18 @@ describe('early warnings', () => {
     ).toEqual([]);
   });
 
+  it('says "within the hour" instead of "0 hours"', () => {
+    expect(
+      taskWarnings(
+        features({
+          status_in_progress: 0,
+          status_todo: 1,
+          hours_to_deadline: 0.4,
+        }),
+      )[0].explanation,
+    ).toBe('Due within the hour and not started yet');
+  });
+
   it('flags each rule at its threshold', () => {
     const r = WARNING_RULES;
     expect(
