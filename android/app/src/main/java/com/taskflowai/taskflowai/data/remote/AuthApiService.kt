@@ -9,7 +9,8 @@ data class LoginRequest(val email: String, val password: String)
 data class RegisterRequest(val fullName: String, val email: String, val password: String)
 data class PasswordResetRequest(val email: String)
 /** [open] is false when sign-up needs an invitation (REGISTRATION_MODE=invite). */
-data class RegistrationStatusResponse(val mode: String, val open: Boolean)
+/** [setupCode]: the first account needs SETUP_CODE from the server's .env (sign up on the web). */
+data class RegistrationStatusResponse(val mode: String, val open: Boolean, val setupCode: Boolean = false)
 data class MessageResponse(val message: String)
 data class RefreshTokenRequest(val refreshToken: String)
 data class UserResponse(val id: String, val email: String, val fullName: String)

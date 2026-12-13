@@ -69,7 +69,7 @@ Both commands must print a version. `docker compose` (with a space) is required;
    cp .env.example .env
    ```
 
-3. Generate four secrets. Run this command four times and copy each result:
+3. Generate five secrets. Run this command five times and copy each result:
 
    ```bash
    openssl rand -hex 32
@@ -83,6 +83,7 @@ Both commands must print a version. `docker compose` (with a space) is required;
    JWT_SECRET=<secret 2>
    REDIS_PASSWORD=<secret 3>
    ML_SERVICE_TOKEN=<secret 4>
+   SETUP_CODE=<secret 5>
 
    TASKFLOW_DOMAIN=tasks.example.com
    NEXT_PUBLIC_API_URL=https://tasks.example.com/api/v1
@@ -93,6 +94,7 @@ Both commands must print a version. `docker compose` (with a space) is required;
 
    - The database password appears twice (`POSTGRES_PASSWORD` and inside `DATABASE_URL`). Both must be the same.
    - Remove the `#` in front of `TASKFLOW_DOMAIN` so the line is active.
+   - `SETUP_CODE` is what you type on the sign-up page to create the first account (section 5). It stops anyone else who finds your new site from taking it over first.
    - Leave `DEMO_MODE` off. It is only for public demo servers and lets anyone sign in with shared accounts.
    - Keep `.env` private. Never send it in a support request.
 
@@ -118,9 +120,9 @@ Open `https://tasks.example.com` in your browser. The HTTPS certificate is issue
 
 ## 5. First sign-in
 
-Create your own account **right after installing**: on a new server the first person to sign up gets in, and after that sign-up is closed to everyone without an invitation.
+Create your own account after installing. On a new server only the first account can be created without an invitation, and only by someone who enters the setup code from `.env`. After that, sign-up is closed to everyone without an invitation.
 
-1. Open your site and choose **Create an account**.
+1. Open your site and choose **Create an account**. Enter your name, email, a password and, as **Setup code**, the `SETUP_CODE` value from your `.env`.
 2. Create a workspace with **New workspace** and invite your team from the **Members** page. Each invited person signs up from the link in their invitation.
 
 **Who can sign up** is set by `REGISTRATION_MODE` in `.env`:
@@ -275,6 +277,9 @@ The server is out of memory. Use a server with at least 4 GB RAM, or add swap sp
 
 **Login, registration or invitations return "service unavailable"**
 The Redis/Valkey container is down. Check `docker compose ps` and `docker compose logs redis`.
+
+**The first sign-up says the setup code is missing or not correct**
+Copy the `SETUP_CODE` value from `.env` exactly. If you added or changed it after starting TaskFlow, apply it with `docker compose --profile proxy up --detach --wait` and try again. It must be at least 16 characters long.
 
 **"Sign-up on this server is by invitation only"**
 This is the default (`REGISTRATION_MODE=invite`). Invite the person from the **Members** page and send them the link. To let anyone sign up, set `REGISTRATION_MODE=open` in `.env` and apply it (section 5).

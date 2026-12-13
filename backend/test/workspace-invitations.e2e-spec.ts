@@ -411,10 +411,18 @@ describeWithInfra('Workspace invitations against PostgreSQL (SEC-05)', () => {
     it('reports sign-up as invitation-only to clients', async () => {
       // The suite's database already has accounts, so the first-account rule does not apply.
       const res = await http().get('/api/v1/auth/registration').expect(200);
-      expect(res.body).toEqual({ mode: 'invite', open: false });
+      expect(res.body).toEqual({
+        mode: 'invite',
+        open: false,
+        setupCode: false,
+      });
       process.env.REGISTRATION_MODE = 'open';
       const open = await http().get('/api/v1/auth/registration').expect(200);
-      expect(open.body).toEqual({ mode: 'open', open: true });
+      expect(open.body).toEqual({
+        mode: 'open',
+        open: true,
+        setupCode: false,
+      });
     });
 
     it('refuses sign-up without an invitation, also for addresses that already have an account', async () => {

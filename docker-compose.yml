@@ -93,6 +93,8 @@ services:
       SESSION_MAX_AGE_DAYS: ${SESSION_MAX_AGE_DAYS:-90}
       # invite (default): sign-up needs an invitation, except the first account.
       REGISTRATION_MODE: ${REGISTRATION_MODE:-invite}
+      # The first account must enter it on the sign-up page (invite mode).
+      SETUP_CODE: ${SETUP_CODE:-}
       # Public live-demo servers only: shared demo accounts, restricted settings.
       DEMO_MODE: ${DEMO_MODE:-false}
       SMTP_HOST: ${SMTP_HOST:-}
