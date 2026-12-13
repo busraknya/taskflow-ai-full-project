@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { getErrorMessage, type ApiErrorBody } from '@/lib/errors';
 import { pendingInvitation, safeNextPath } from '@/lib/invitations';
-import { useRegistrationOpen } from '@/lib/registration';
+import { useRegistrationStatus } from '@/lib/registration';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -19,21 +19,31 @@ export default function RegisterPage() {
   // Prefilled from an invitation link (?email=).
   const [email, setEmail] = useState(searchParams.get('email') ?? '');
   const [password, setPassword] = useState('');
+  const [setupCode, setSetupCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const registrationOpen = useRegistrationOpen();
+  const registration = useRegistrationStatus();
+  const registrationOpen = registration?.open ?? null;
   // Set by the invitation page; lets invited people sign up on an invite-only server.
   // Read lazily: the server render has no sessionStorage, and the first render
   // does not depend on it (registrationOpen is still null then).
   const [invitationToken] = useState(() => (typeof window === 'undefined' ? null : pendingInvitation()));
   const closed = registrationOpen === false && !invitationToken;
+  // First account on a fresh invite-only server: prove access to the server's .env.
+  const askSetupCode = Boolean(registration?.setupCode) && !invitationToken;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      await api.post('/auth/register', { fullName, email, password, ...(invitationToken && { invitationToken }) });
+      await api.post('/auth/register', {
+        fullName,
+        email,
+        password,
+        ...(invitationToken && { invitationToken }),
+        ...(askSetupCode && { setupCode }),
+      });
       const next = safeNextPath(searchParams.get('next'));
       router.push(next ? `/login?next=${encodeURIComponent(next)}` : '/login');
     } catch (err) {
@@ -45,7 +55,13 @@ export default function RegisterPage() {
   return (
     <AuthLayout
       title="Create your account"
-      description={closed ? undefined : 'You can create a workspace or accept an invitation next.'}
+      description={
+        closed
+          ? undefined
+          : askSetupCode
+            ? 'This server has no accounts yet. Create the first one: yours.'
+            : 'You can create a workspace or accept an invitation next.'
+      }
       footer={
         <>
           Already have an account?{' '}
@@ -73,6 +89,11 @@ export default function RegisterPage() {
               <Input {...props} type="password" autoComplete="new-password" required minLength={8} pattern=".*\d.*" value={password} onChange={(e) => setPassword(e.target.value)} />
             )}
           </Field>
+          {askSetupCode && (
+            <Field label="Setup code" hint="The SETUP_CODE value from your server's .env file. Only the first account needs it.">
+              {(props) => <Input {...props} type="password" autoComplete="off" required value={setupCode} onChange={(e) => setSetupCode(e.target.value)} />}
+            </Field>
+          )}
           <Button type="submit" variant="primary" loading={loading} className="mt-2 w-full">
             Create account
           </Button>

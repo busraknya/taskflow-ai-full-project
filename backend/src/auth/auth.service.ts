@@ -81,7 +81,12 @@ export class AuthService {
     const user = await this.prisma.$transaction(async (tx) => {
       // Checked first, so a closed server does not reveal which addresses
       // already have an account.
-      await assertRegistrationAllowed(tx, dto.email, dto.invitationToken);
+      await assertRegistrationAllowed(
+        tx,
+        dto.email,
+        dto.invitationToken,
+        dto.setupCode,
+      );
 
       const existingUser = await tx.user.findUnique({
         where: { email: dto.email },

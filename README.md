@@ -88,9 +88,10 @@ This section is a local trial on your own computer. To install on a server with 
    openssl rand -hex 32   # JWT_SECRET
    openssl rand -hex 32   # REDIS_PASSWORD
    openssl rand -hex 32   # ML_SERVICE_TOKEN
+   openssl rand -hex 32   # SETUP_CODE (entered once, to create the first account)
    ```
 
-   All four are required: the backend refuses to start without a strong `JWT_SECRET` or, in production mode, without `REDIS_PASSWORD`, and the ML service refuses to start without `ML_SERVICE_TOKEN`. Use unique values for each installation. Keep `.env` private and out of version control.
+   The first four are required: the backend refuses to start without a strong `JWT_SECRET` or, in production mode, without `REDIS_PASSWORD`, and the ML service refuses to start without `ML_SERVICE_TOKEN`. Use unique values for each installation. Keep `.env` private and out of version control.
 
 4. Review every value in `.env`. In particular:
    - `DATABASE_URL` must point to the Compose PostgreSQL service (`postgres:5432`) and use the same credentials as `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`.
@@ -274,9 +275,9 @@ A short reference of the implemented controls.
 
 **Sign-up** (`REGISTRATION_MODE`)
 
-- `invite` (default): only people with a valid invitation can create an account, and only with the invited email address (`POST /auth/register` with `invitationToken`). While the server has no account at all, the first person may sign up, so the installer creates their own account right after installing; a PostgreSQL advisory lock lets only one concurrent sign-up become that first account. Everyone else gets `403 REGISTRATION_CLOSED`, also for addresses that already have an account, so a closed server does not reveal registered addresses.
+- `invite` (default): only people with a valid invitation can create an account, and only with the invited email address (`POST /auth/register` with `invitationToken`). While the server has no account at all, the first person may sign up if they send `setupCode` equal to `SETUP_CODE` from `.env` (at least 16 characters; compared in constant time), so whoever finds a fresh install before its owner cannot claim it. Without a usable `SETUP_CODE` the first sign-up is refused with `SETUP_CODE_NOT_CONFIGURED`, a wrong code with `SETUP_CODE_INVALID`. A PostgreSQL advisory lock lets only one concurrent sign-up become that first account. Everyone else gets `403 REGISTRATION_CLOSED`, also for addresses that already have an account, so a closed server does not reveal registered addresses.
 - `open`: anyone who can reach the server can create an account and their own workspaces.
-- `GET /auth/registration` returns `{ "mode", "open" }`; the web and Android sign-in screens hide the sign-up link when `open` is false. Android has no invitation screen: invited people sign up from the link in their invitation (web), then sign in on Android.
+- `GET /auth/registration` returns `{ "mode", "open", "setupCode" }`; the web and Android sign-in screens hide the sign-up link when `open` is false, and the web sign-up form asks for the setup code when `setupCode` is true. The Android app leaves the first account to the web. Android has no invitation screen: invited people sign up from the link in their invitation (web), then sign in on Android.
 
 **Rate limiting** (Redis, atomic fixed window, shared across backend instances)
 

@@ -37,7 +37,10 @@ class LoginViewModel : ViewModel() {
     init {
         viewModelScope.launch {
             registrationOpen = try {
-                ApiClient.retrofitService.registrationStatus().body()?.open ?: true
+                // A fresh server's first account is created on the web with
+                // the setup code; the app only offers invitation-free sign-up.
+                ApiClient.retrofitService.registrationStatus().body()
+                    ?.let { it.open && !it.setupCode } ?: true
             } catch (e: Exception) {
                 true
             }

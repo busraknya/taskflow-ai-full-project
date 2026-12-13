@@ -24,4 +24,10 @@ export class RegisterDto {
   @IsString()
   @MaxLength(128)
   invitationToken?: string;
+
+  /** SETUP_CODE from the server's .env; only needed for the first account (invite mode). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  setupCode?: string;
 }

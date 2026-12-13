@@ -65,12 +65,76 @@ describe('registration mode', () => {
       process.env.REGISTRATION_MODE = 'invite';
     });
 
-    it('lets the first account register on an empty server, under the lock', async () => {
-      const tx = fakeTx(0);
-      await expect(
-        assertRegistrationAllowed(tx, 'owner@example.test'),
-      ).resolves.toBeUndefined();
-      expect(tx.mocks.executeRaw).toHaveBeenCalled();
+    describe('first account on an empty server', () => {
+      const CODE = 'a1b2c3d4e5f6a7b8c9d0';
+      const originalCode = process.env.SETUP_CODE;
+      beforeEach(() => {
+        process.env.SETUP_CODE = CODE;
+      });
+      afterAll(() => {
+        if (originalCode === undefined) delete process.env.SETUP_CODE;
+        else process.env.SETUP_CODE = originalCode;
+      });
+
+      it('is allowed with the setup code, checked under the lock', async () => {
+        const tx = fakeTx(0);
+        await expect(
+          assertRegistrationAllowed(
+            tx,
+            'owner@example.test',
+            undefined,
+            ` ${CODE} `,
+          ),
+        ).resolves.toBeUndefined();
+        expect(tx.mocks.executeRaw).toHaveBeenCalled();
+      });
+
+      it.each([
+        ['no code', undefined],
+        ['a wrong code', 'not-the-setup-code'],
+        ['an empty code', ''],
+      ])('is refused with %s', async (_label, code) => {
+        await expect(
+          assertRegistrationAllowed(
+            fakeTx(0),
+            'x@example.test',
+            undefined,
+            code,
+          ),
+        ).rejects.toMatchObject({ response: { code: 'SETUP_CODE_INVALID' } });
+      });
+
+      it.each([
+        ['missing', undefined],
+        ['too short', 'short-code'],
+      ])(
+        'is refused for everyone while SETUP_CODE is %s',
+        async (_label, value) => {
+          if (value === undefined) delete process.env.SETUP_CODE;
+          else process.env.SETUP_CODE = value;
+          await expect(
+            assertRegistrationAllowed(
+              fakeTx(0),
+              'x@example.test',
+              undefined,
+              value,
+            ),
+          ).rejects.toMatchObject({
+            response: { code: 'SETUP_CODE_NOT_CONFIGURED' },
+          });
+        },
+      );
+
+      it('does not make the setup code a way in once an account exists', async () => {
+        await expect(
+          assertRegistrationAllowed(
+            fakeTx(1),
+            'x@example.test',
+            undefined,
+            CODE,
+          ),
+        ).rejects.toMatchObject({ response: { code: 'REGISTRATION_CLOSED' } });
+      });
     });
 
     it('refuses strangers once an account exists', async () => {
@@ -116,10 +180,12 @@ describe('registration mode', () => {
       await expect(registrationStatus(fakeTx(0))).resolves.toEqual({
         mode: 'invite',
         open: true,
+        setupCode: true,
       });
       await expect(registrationStatus(fakeTx(2))).resolves.toEqual({
         mode: 'invite',
         open: false,
+        setupCode: false,
       });
     });
   });
