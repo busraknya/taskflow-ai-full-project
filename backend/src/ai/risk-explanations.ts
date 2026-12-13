@@ -36,17 +36,35 @@ export function formatHours(hours: number): string {
 
 const count = (value: number) => Math.max(0, Math.round(value));
 
+/**
+ * A duration sentence that still reads well under an hour, where
+ * formatHours would say "0 hours" ("No updates for 0 hours").
+ */
+const duration = (
+  hours: number,
+  recent: string,
+  text: (d: string) => string,
+) => (Math.round(hours) < 1 ? recent : text(formatHours(hours)));
+
 export function explainFactor(feature: string, value: number): string {
   const n = count(value);
   switch (feature) {
     case 'hours_to_deadline':
-      return `Due in ${formatHours(value)}`;
+      return duration(value, 'Due within the hour', (d) => `Due in ${d}`);
     case 'deadline_is_date_only':
       return value ? 'Due date has no time of day' : 'Due at a specific time';
     case 'task_age_hours':
-      return `Open for ${formatHours(value)}`;
+      return duration(
+        value,
+        'Created in the last hour',
+        (d) => `Open for ${d}`,
+      );
     case 'deadline_lead_hours':
-      return `Due date was set only ${formatHours(value)} ahead`;
+      return duration(
+        value,
+        'Due date was set less than an hour ahead',
+        (d) => `Due date was set only ${d} ahead`,
+      );
     case 'status_todo':
       return value ? 'Not started yet' : 'Already started';
     case 'status_in_progress':
@@ -54,7 +72,11 @@ export function explainFactor(feature: string, value: number): string {
     case 'status_in_review':
       return value ? 'Waiting in review' : 'Not in review';
     case 'hours_in_status':
-      return `Same status for ${formatHours(value)}`;
+      return duration(
+        value,
+        'Status changed in the last hour',
+        (d) => `Same status for ${d}`,
+      );
     case 'status_change_count':
       return `Status changed ${plural(n, 'time')}`;
     case 'reopen_count':
@@ -82,7 +104,11 @@ export function explainFactor(feature: string, value: number): string {
         ? 'No updates in the last 7 days'
         : `${plural(n, 'update')} in the last 7 days`;
     case 'hours_since_last_event':
-      return `No updates for ${formatHours(value)}`;
+      return duration(
+        value,
+        'Updated in the last hour',
+        (d) => `No updates for ${d}`,
+      );
     case 'priority':
       return `Priority: ${PRIORITY[n] ?? n}`;
     default:

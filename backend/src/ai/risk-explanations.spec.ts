@@ -20,6 +20,13 @@ describe('risk explanations', () => {
     ['has_assignee', 0, 'Nobody is assigned'],
     ['events_last_7d', 0, 'No updates in the last 7 days'],
     ['priority', 3, 'Priority: Urgent'],
+    // Under an hour reads as "recent", never as "0 hours".
+    ['hours_since_last_event', 0.2, 'Updated in the last hour'],
+    ['hours_since_last_event', 5, 'No updates for 5 hours'],
+    ['hours_in_status', 0, 'Status changed in the last hour'],
+    ['task_age_hours', 0.4, 'Created in the last hour'],
+    ['hours_to_deadline', 0.3, 'Due within the hour'],
+    ['deadline_lead_hours', 0, 'Due date was set less than an hour ahead'],
   ])('%s = %s → "%s"', (feature, value, text) => {
     expect(explainFactor(feature, value)).toBe(text);
   });

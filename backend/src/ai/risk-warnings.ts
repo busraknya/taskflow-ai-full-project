@@ -37,16 +37,20 @@ export const MAX_WARNINGS = 3;
 /** Warnings for one open task with a future deadline, most urgent first. */
 export function taskWarnings(f: FeatureVector): TaskWarning[] {
   const r = WARNING_RULES;
-  const due = formatHours(f.hours_to_deadline);
+  // "Due within the hour" rather than "Due in 0 hours".
+  const due =
+    Math.round(f.hours_to_deadline) < 1
+      ? 'within the hour'
+      : `in ${formatHours(f.hours_to_deadline)}`;
   const out: TaskWarning[] = [];
   const add = (code: WarningCode, explanation: string) =>
     out.push({ code, explanation });
 
   if (f.status_todo && f.hours_to_deadline <= r.notStartedWithinHours) {
-    add('NOT_STARTED_NEAR_DEADLINE', `Due in ${due} and not started yet`);
+    add('NOT_STARTED_NEAR_DEADLINE', `Due ${due} and not started yet`);
   }
   if (!f.has_assignee && f.hours_to_deadline <= r.unassignedWithinHours) {
-    add('UNASSIGNED_NEAR_DEADLINE', `Due in ${due} and nobody is assigned`);
+    add('UNASSIGNED_NEAR_DEADLINE', `Due ${due} and nobody is assigned`);
   }
   if (f.hours_since_last_event >= r.noUpdatesForHours) {
     add(
