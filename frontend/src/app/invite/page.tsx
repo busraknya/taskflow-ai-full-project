@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -13,8 +13,10 @@ import { formatDateTime } from '@/lib/format';
 import {
   clearPendingInvitation,
   INVITATION_ERRORS,
+  markAcceptRequested,
   pendingInvitation,
   savePendingInvitation,
+  takeAcceptRequest,
 } from '@/lib/invitations';
 
 interface InvitationPreview {
@@ -74,31 +76,52 @@ export default function InvitePage() {
     };
   }, []);
 
-  const accept = async () => {
-    if (!token) return;
-    setAccepting(true);
-    setError('');
-    try {
-      // Without a session the API client sends the user to sign in; the
-      // token stays in this tab and sign-in returns here.
-      const res = await api.post<{ workspace: { slug: string } }>('/invitations/accept', { token });
-      clearPendingInvitation();
-      router.push(`/w/${res.data.workspace.slug}`);
-    } catch (err) {
-      const code = (err as ErrorBody).response?.data?.code ?? '';
-      if (code === 'INVITATION_USED' || code === 'INVITATION_EXPIRED' || code === 'INVITATION_NOT_FOUND') {
+  const acceptToken = useCallback(
+    async (current: string) => {
+      setAccepting(true);
+      setError('');
+      try {
+        // Without a session the API client sends the user to sign in; the
+        // token stays in this tab and sign-in returns here.
+        const res = await api.post<{ workspace: { slug: string } }>('/invitations/accept', { token: current });
         clearPendingInvitation();
+        router.push(`/w/${res.data.workspace.slug}`);
+      } catch (err) {
+        // A failed session refresh means the person is being sent to sign in:
+        // keep the accept request for when they come back. Any other error is
+        // shown, and the request is dropped so it is not retried on every visit.
+        const leavingToSignIn = (err as { config?: { url?: string } }).config?.url?.includes('/auth/refresh');
+        if (!leavingToSignIn) takeAcceptRequest(current);
+        const code = (err as ErrorBody).response?.data?.code ?? '';
+        if (code === 'INVITATION_USED' || code === 'INVITATION_EXPIRED' || code === 'INVITATION_NOT_FOUND') {
+          clearPendingInvitation();
+        }
+        // The API names the invited address when another account tries to accept.
+        const apiMessage = (err as ErrorBody).response?.data?.message;
+        setError(
+          INVITATION_ERRORS[code] ??
+            (code === 'INVITATION_EMAIL_MISMATCH' && apiMessage ? apiMessage : 'The invitation could not be accepted.'),
+        );
+      } finally {
+        setAccepting(false);
       }
-      // The API names the invited address when another account tries to accept.
-      const apiMessage = (err as ErrorBody).response?.data?.message;
-      setError(
-        INVITATION_ERRORS[code] ??
-          (code === 'INVITATION_EMAIL_MISMATCH' && apiMessage ? apiMessage : 'The invitation could not be accepted.'),
-      );
-    } finally {
-      setAccepting(false);
-    }
+    },
+    [router],
+  );
+
+  const accept = () => {
+    if (!token) return;
+    markAcceptRequested(token);
+    void acceptToken(token);
   };
+
+  // Back from signing in (or signing up and in) after clicking "Accept":
+  // accept once by itself instead of asking for a second click.
+  useEffect(() => {
+    if (token && invitation?.status === 'pending' && takeAcceptRequest(token)) {
+      void Promise.resolve().then(() => acceptToken(token));
+    }
+  }, [token, invitation, acceptToken]);
 
   const registerHref = invitation
     ? `/register?email=${encodeURIComponent(invitation.email)}&next=${encodeURIComponent('/invite')}`

@@ -243,8 +243,9 @@ Run these from the folder that contains `docker-compose.yml`.
 | Apply `.env` changes | `docker compose --profile proxy up --build --detach --wait` |
 | Health check | `curl https://tasks.example.com/api/v1/health/ready` |
 | Check the data for problems (read-only) | `docker compose exec backend npm run db:check` |
+| Delete a person's account and personal data (for example after an erasure request) | `docker compose exec backend npm run user:delete -- someone@example.com` |
 
-Your data lives in Docker volumes and survives stops, restarts and server reboots. TaskFlow starts automatically after a reboot.
+Your data lives in Docker volumes and survives stops, restarts and server reboots. Container logs rotate automatically (three files of 10 MB per service), so they cannot fill the disk. TaskFlow starts automatically after a reboot.
 
 ## 11. Troubleshooting
 

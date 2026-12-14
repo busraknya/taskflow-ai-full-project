@@ -88,7 +88,7 @@ export default function RegisterPage() {
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Alert message={error} />
           <Field label="Full name">
-            {(props) => <Input {...props} autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)} />}
+            {(props) => <Input {...props} autoComplete="name" required maxLength={100} value={fullName} onChange={(e) => setFullName(e.target.value)} />}
           </Field>
           <Field label="Email">
             {(props) => <Input {...props} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}

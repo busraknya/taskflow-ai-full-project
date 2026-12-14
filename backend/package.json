@@ -20,6 +20,7 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "lint:fix": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "user:reset-link": "node dist/src/cli/password-reset-link.js",
+    "user:delete": "node dist/src/cli/delete-user.js",
     "db:check": "node dist/src/cli/data-quality.js",
     "demo:create": "node dist/src/cli/demo-workspace.js create",
     "demo:remove": "node dist/src/cli/demo-workspace.js remove",

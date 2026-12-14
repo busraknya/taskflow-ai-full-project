@@ -181,6 +181,13 @@ jobs:
               exit 1
             fi
           done
+          # Browser tests: a known setup code for the first account, and
+          # email caught by Mailpit so tests can follow the emailed links.
+          setup_code="$(openssl rand -hex 32)"
+          echo "::add-mask::${setup_code}"
+          sed -i "s/^SETUP_CODE=.*/SETUP_CODE=${setup_code}/" .env
+          sed -i "s/^SMTP_HOST=.*/SMTP_HOST=mailpit/; s/^SMTP_PORT=.*/SMTP_PORT=1025/" .env
+          echo "SETUP_CODE=${setup_code}" >> "$GITHUB_ENV"
           docker compose config --quiet
           docker compose --profile proxy config --quiet
           docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" -e TASKFLOW_DOMAIN=example.com caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile
@@ -188,12 +195,35 @@ jobs:
         run: docker compose build
       - name: Start services and wait for health checks
         run: |
-          if ! docker compose up --detach --wait --wait-timeout 180; then
-            docker compose ps
-            docker compose logs --no-color
+          if ! docker compose --profile dev-mail up --detach --wait --wait-timeout 180; then
+            docker compose --profile dev-mail ps
+            docker compose --profile dev-mail logs --no-color
             exit 1
           fi
-          docker compose ps
+          docker compose --profile dev-mail ps
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: browser-tests/package-lock.json
+      - name: Browser tests of the main user flows (Playwright)
+        working-directory: browser-tests
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - name: Keep the browser test report when it fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            browser-tests/playwright-report
+            browser-tests/test-results
+          retention-days: 7
+      - name: Show service logs when a step fails
+        if: failure()
+        run: docker compose --profile dev-mail logs --no-color --tail=200
       - name: Stop services and remove test data
         if: always()
-        run: docker compose down --volumes --remove-orphans
+        run: docker compose --profile dev-mail down --volumes --remove-orphans

@@ -16,10 +16,13 @@ interface MemberListProps {
   currentRole: string;
   onRoleChange: (member: Member, role: string) => void;
   onRemove: (member: Member) => void;
+  /** Hands ownership to an active member; only the owner sees it. */
+  onMakeOwner: (member: Member) => void;
 }
 
-export function MemberListTable({ members, currentUserId, canChangeRoles, currentRole, onRoleChange, onRemove }: MemberListProps) {
+export function MemberListTable({ members, currentUserId, canChangeRoles, currentRole, onRoleChange, onRemove, onMakeOwner }: MemberListProps) {
   const canRemove = (m: Member) => (currentRole === 'OWNER' || (currentRole === 'ADMIN' && m.role !== 'OWNER')) && m.user.id !== currentUserId;
+  const canMakeOwner = (m: Member) => currentRole === 'OWNER' && m.status === 'ACTIVE' && m.role !== 'OWNER' && m.user.id !== currentUserId;
 
   return (
     <section aria-labelledby="members-heading" className="flex flex-col gap-3">
@@ -54,6 +57,11 @@ export function MemberListTable({ members, currentUserId, canChangeRoles, curren
               </div>
             ) : (
               <Badge tone={m.role === 'OWNER' ? 'accent' : 'neutral'}>{ROLE_LABEL[m.role] ?? m.role}</Badge>
+            )}
+            {canMakeOwner(m) && (
+              <Button size="sm" variant="ghost" onClick={() => onMakeOwner(m)}>
+                Make owner
+              </Button>
             )}
             {canRemove(m) && (
               <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" onClick={() => onRemove(m)}>

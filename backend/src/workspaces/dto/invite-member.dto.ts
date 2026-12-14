@@ -1,8 +1,9 @@
-import { IsEmail, IsEnum } from 'class-validator';
+import { IsEmail, IsEnum, MaxLength } from 'class-validator';
 import { WorkspaceRole } from '@prisma/client';
 
 export class InviteMemberDto {
   @IsEmail()
+  @MaxLength(254)
   email!: string;
 
   @IsEnum(WorkspaceRole)

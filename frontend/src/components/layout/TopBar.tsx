@@ -34,7 +34,7 @@ export function TopBar() {
       <div className="flex items-center gap-1">
         <Button variant="ghost" size="sm" onClick={() => setSettingsOpen(true)}>
           <Settings size={16} aria-hidden="true" />
-          Settings
+          Account settings
         </Button>
         <Button variant="ghost" size="sm" onClick={signOut}>
           <LogOut size={16} aria-hidden="true" />

@@ -1,11 +1,14 @@
-import { IsString, MinLength, Matches } from 'class-validator';
+import { IsString, MaxLength } from 'class-validator';
+import {
+  IsNewPassword,
+  PASSWORD_INPUT_MAX_LENGTH,
+} from '../../common/validation/password';
 
 export class ChangePasswordDto {
   @IsString()
+  @MaxLength(PASSWORD_INPUT_MAX_LENGTH)
   currentPassword!: string;
 
-  @IsString()
-  @MinLength(8, { message: 'New password must be at least 8 characters long.' })
-  @Matches(/\d/, { message: 'New password must contain at least one number.' })
+  @IsNewPassword()
   newPassword!: string;
 }

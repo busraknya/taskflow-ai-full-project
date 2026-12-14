@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   Patch,
   Body,
@@ -14,7 +15,8 @@ import { AuthGuard } from '@nestjs/passport';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateNotificationPreferenceDto } from './dto/update-notification-preference.dto';
-import { setRefreshCookie } from '../auth/refresh-cookie';
+import { clearRefreshCookie, setRefreshCookie } from '../auth/refresh-cookie';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { SensitiveRateLimit } from '../common/rate-limit/rate-limit.policies';
 
 @Controller('users/me')
@@ -68,5 +70,21 @@ export class UsersController {
     setRefreshCookie(res, result.refreshToken);
 
     return { message: result.message, accessToken: result.accessToken };
+  }
+
+  @Delete()
+  // Same protection as password change: the password is checked here too.
+  @SensitiveRateLimit('password-change')
+  async deleteAccount(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: DeleteAccountDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.usersService.deleteAccount(
+      req.user.id,
+      dto.password,
+    );
+    clearRefreshCookie(res);
+    return result;
   }
 }

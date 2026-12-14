@@ -98,8 +98,10 @@ api.interceptors.response.use(
         const status = refreshError.response?.status;
         if (status === 401 || status === 403) {
           useAuthStore.getState().clearAuth();
-          if (typeof window !== 'undefined') {
-            window.location.href = '/login';
+          if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+            // Come back to the same page (for example a task link from an email) after signing in.
+            const here = window.location.pathname + window.location.search;
+            window.location.href = `/login?next=${encodeURIComponent(here)}`;
           }
         }
         return Promise.reject(refreshError);

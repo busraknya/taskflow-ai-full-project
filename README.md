@@ -329,6 +329,11 @@ All paths are relative to `/api/v1`. Web clients use the refresh cookie; mobile 
 | `DELETE /workspaces/:workspaceId/invitations/:id` | Bearer token (owner/admin) | `200` | The link stops working |
 | `POST /invitations/preview` | `{ token }` (no sign-in) | `200` `{ status, email, role, workspaceName, inviterName, expiresAt }` | `404 INVITATION_NOT_FOUND` for unknown links |
 | `POST /invitations/accept` | Bearer token, `{ token }` | `200` `{ workspace, role }` | `410 INVITATION_USED` / `INVITATION_EXPIRED`, `409 ALREADY_MEMBER` |
+| `POST /workspaces/:workspaceId/members/:membershipId/transfer-ownership` | Bearer token (owner) | `201` `{ ownerMembershipId, previousOwnerRole }` | The target (an active member) becomes the owner; the caller becomes an admin |
+| `POST /workspaces/:workspaceId/leave` | Bearer token (any member) | `201` `{ left: true }` | The member's open tasks become unassigned; `409 LAST_OWNER_PROTECTION` for the only owner |
+| `DELETE /workspaces/:workspaceId` | Bearer token (owner), `{ confirmName }` | `200` `{ deleted: true }` | Deletes the workspace and all of its data; `400 WORKSPACE_NAME_MISMATCH` unless `confirmName` is the workspace name; its models are removed by the nightly model cleanup |
+| `GET /workspaces/:workspaceId/exports/tasks` | Bearer token (any member), optional `?projectId=` | `200` `text/csv` | Live tasks in the CSV import's columns, plus `Project`; cells that could run as spreadsheet formulas are prefixed with `'` |
+| `DELETE /users/me` | Bearer token, `{ password }` | `200` `{ message }` | Leaves every workspace (open tasks unassigned), ends all sessions, replaces name and email; comments stay as "Deleted user". `409 SOLE_OWNER` while the caller is the only owner of a workspace |
 
 | Error code | Status | Meaning |
 |---|---|---|
@@ -341,6 +346,10 @@ All paths are relative to `/api/v1`. Web clients use the refresh cookie; mobile 
 | `INVALID_CURRENT_PASSWORD` | 401 | Password change with a wrong current password |
 | `INVALID_RESET_TOKEN` | 400 | Password reset link is used, expired, replaced by a newer one or unknown |
 | `RATE_LIMITED` | 429 | Rate limit exceeded; see `Retry-After` |
+| `LAST_OWNER_PROTECTION` | 409 | The only owner cannot be removed, demoted or leave |
+| `SOLE_OWNER` | 409 | Account deletion while the caller is the only owner of a workspace (`details.workspaces` lists them) |
+| `WORKSPACE_NAME_MISMATCH` | 400 | Workspace deletion without the exact workspace name |
+| `OWNERSHIP_TRANSFER_TO_SELF` / `MEMBER_NOT_ACTIVE` | 400 / 409 | Ownership can go only to another active member |
 | — | 503 | Rate limiter unavailable on a fail-closed endpoint |
 
 ## Input length limits
@@ -353,6 +362,11 @@ The API rejects longer values with `400 Bad Request` (code `Bad Request`); the o
 | Task description | 10,000 characters | Task create and update |
 | Project name | 100 characters | Project create |
 | Comment body | 5,000 characters | Comment create |
+| Password (new) | 72 bytes (UTF-8), at least 8 characters with a digit | Sign-up, password reset, password change. bcrypt ignores everything after 72 bytes, so longer passwords are refused rather than silently cut |
+| Password (sign-in, current password) | 256 characters | Compared only; older long passwords keep working |
+| Full name | 100 characters | Sign-up, profile |
+| Email | 254 characters | Sign-up, sign-in, invitation |
+| Workspace name / URL | 100 / 60 characters | Workspace create and settings |
 
 Lengths are counted as JavaScript string length, so some characters such as emoji count as two.
 
@@ -425,17 +439,29 @@ The Android project is under `android/`. Debug builds use the development API co
 
 ## Development and verification
 
-The GitHub Actions workflow runs backend tests/type-check/build, frontend lint/type-check/build, ML tests and dependency audit, Android unit/instrumented tests and debug build, and a Docker Compose startup/health-check smoke test.
+The GitHub Actions workflow runs backend tests/type-check/build, frontend lint/type-check/build, ML tests and dependency audit, Android unit/instrumented tests and debug build, and a Docker Compose startup/health-check smoke test followed by browser tests.
+
+**Browser tests** (`browser-tests/`, Playwright, Chromium) drive the main flows on a running stack with an empty database: first account with the setup code, workspace/project/task and moving a task, an invitation followed from its email (sign-up from the sign-in page, then joining without a second click), a read-only viewer, a password reset from its email, sign-out, CSV export, handing over ownership and leaving, deleting an account, deleting a workspace, and the not-found page. Emails are read from Mailpit. To run them locally:
+
+```bash
+# Empty database, email to Mailpit, a known setup code
+export SETUP_CODE=$(openssl rand -hex 16)
+SMTP_HOST=mailpit SMTP_PORT=1025 docker compose -p tf-browser --profile dev-mail up --build --detach --wait
+cd browser-tests && npm ci && npx playwright install chromium && npx playwright test
+docker compose -p tf-browser --profile dev-mail down --volumes   # removes the test data
+```
 
 Run the relevant checks from each subproject when changing code. A passing CI run is useful evidence, but it does not replace staging acceptance tests, a real external HTTPS deployment, backup/restore verification, SMTP delivery checks, or review of tenant isolation and authorization.
 
 ## Known limitations
 
+**Not included in 1.0:** changing the email address of an account, editing comments, file attachments, subtasks and labels, email verification at sign-up, due-date reminder emails, languages other than English, automatic backups (manual backup and restore are documented in `docs/INSTALL.md`), and an invitation screen in the Android app (invited people sign up on the web).
+
 - No task-risk model is shipped. A workspace shows risk levels only after an owner or admin enables training and a model trained on that workspace's own history passes evaluation; small or new workspaces see "collecting data" instead. Risk assessments written by the removed demonstration model (`v1`) are hidden by the API.
 - Email addresses are not verified at sign-up. An invitation can only be accepted by an account with the invited address, and an emailed link reaches only that mailbox; when email is off and an owner shares the link by hand, it should go only to the intended person. Password reset proves control of the mailbox and gives the real owner back an address someone else registered.
 - An attacker guessing passwords from many IP addresses (100 failures within an hour) can still pause logins for that account until the hour ends. Existing sessions are not affected.
 - While Redis is unavailable, login, registration, password change, password reset and invitations return `503` (they must stay rate limited); refreshing and ending sessions keep working.
-- Email delivery, retry behavior, certificate issuance on a real domain (the proxy profile was tested with Caddy's local CA), backup/restore, and full browser/Android user journeys require deployment-specific verification.
+- Email delivery was tested locally with a real provider (Gmail SMTP), not on a live server. Backup/restore was tested between local installs. The main browser journeys run in CI (`browser-tests/`); Android UI journeys are tested only on an emulator.
 
 ## License
 
