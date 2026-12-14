@@ -5,6 +5,15 @@ import { Queue } from 'bullmq';
 import { PrismaService } from '../../prisma/prisma.service';
 import { describeError } from '../../common/logging/log-sanitizer';
 
+/** Link to the task on its board; the web app opens `?task=` on load. */
+export function taskUrlFor(workspaceSlug: string, taskId: string): string {
+  const base = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(
+    /\/+$/,
+    '',
+  );
+  return `${base}/w/${encodeURIComponent(workspaceSlug)}?task=${encodeURIComponent(taskId)}`;
+}
+
 @Injectable()
 export class TaskAssignedListener {
   private readonly logger = new Logger(TaskAssignedListener.name);
@@ -28,6 +37,9 @@ export class TaskAssignedListener {
 
       const task = await this.prisma.task.findUnique({
         where: { id: payload.taskId },
+        include: {
+          project: { select: { workspace: { select: { slug: true } } } },
+        },
       });
 
       if (!user || !task) return;
@@ -59,6 +71,7 @@ export class TaskAssignedListener {
             fullName: user.fullName,
             taskTitle: task.title,
             taskId: task.id,
+            taskUrl: taskUrlFor(task.project.workspace.slug, task.id),
           },
         },
         {

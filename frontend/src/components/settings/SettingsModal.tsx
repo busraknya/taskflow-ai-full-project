@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field, Input } from '@/components/ui/Field';
 import { useFeedback } from '@/components/ui/Feedback';
+import { DeleteAccount } from '@/components/settings/DeleteAccount';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -107,7 +108,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: 'profile', label: 'Profile' },
-    { id: 'security', label: 'Password' },
+    { id: 'security', label: 'Password & account' },
     { id: 'notifications', label: 'Notifications' },
   ];
 
@@ -151,6 +152,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
             </div>
           </form>
         ) : tab === 'security' ? (
+          <div className="flex flex-col gap-6">
           <form id="settings-panel-security" role="tabpanel" aria-labelledby="settings-tab-security" onSubmit={changePassword} className="flex flex-col gap-4">
             <Alert message={error} />
             <Field label="Current password">
@@ -167,6 +169,8 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
               </Button>
             </div>
           </form>
+          <DeleteAccount />
+          </div>
         ) : (
           <div id="settings-panel-notifications" role="tabpanel" aria-labelledby="settings-tab-notifications" className="flex items-start justify-between gap-6">
             <div className="space-y-0.5">

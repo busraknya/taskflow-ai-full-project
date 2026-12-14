@@ -20,6 +20,7 @@ import {
 import { parseCsv } from './csv';
 import { planTaskImport, type ImportPlan } from './task-import';
 import { writeTasksWithHistory } from './write-history';
+import { tasksToCsv } from './task-export';
 
 const JOB_OPTIONS = {
   attempts: 3,
@@ -127,5 +128,66 @@ export class ImportsService {
       },
     );
     return { ...report, imported: tasks.length };
+  }
+
+  /**
+   * All live tasks of the workspace (or one project) as CSV, oldest first.
+   * "Started" is the first time a task left "To do".
+   */
+  async exportTasks(workspaceId: string, projectId?: string): Promise<string> {
+    const tasks = await this.prisma.task.findMany({
+      where: {
+        workspaceId,
+        deletedAt: null,
+        project: { deletedAt: null },
+        ...(projectId && { projectId }),
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        status: true,
+        priority: true,
+        dueDate: true,
+        dueDateIsDateOnly: true,
+        createdAt: true,
+        completedAt: true,
+        project: { select: { name: true } },
+        assignee: { select: { email: true, deletedAt: true } },
+      },
+    });
+    const started = new Map<string, Date>();
+    const events = await this.prisma.taskEvent.findMany({
+      where: {
+        workspaceId,
+        type: 'STATUS_CHANGED',
+        taskId: { in: tasks.map((t) => t.id) },
+      },
+      orderBy: { seq: 'asc' },
+      select: { taskId: true, newValue: true, occurredAt: true },
+    });
+    for (const event of events) {
+      const status = (event.newValue as { status?: string } | null)?.status;
+      if (status && status !== 'TODO' && !started.has(event.taskId)) {
+        started.set(event.taskId, event.occurredAt);
+      }
+    }
+    return tasksToCsv(
+      tasks.map((t) => ({
+        title: t.title,
+        description: t.description,
+        status: t.status,
+        priority: t.priority,
+        assigneeEmail:
+          t.assignee && !t.assignee.deletedAt ? t.assignee.email : null,
+        dueDate: t.dueDate,
+        dueDateIsDateOnly: t.dueDateIsDateOnly,
+        createdAt: t.createdAt,
+        startedAt: started.get(t.id) ?? null,
+        completedAt: t.completedAt,
+        projectName: t.project.name,
+      })),
+    );
   }
 }

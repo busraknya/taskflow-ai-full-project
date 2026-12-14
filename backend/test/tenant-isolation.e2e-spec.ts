@@ -16,7 +16,8 @@ import { PrismaService } from '../src/prisma/prisma.service';
  * workspace. The owner of workspace B is a fully signed-in user with every
  * right in B, and tries to reach workspace A's data in three ways:
  *
- * 1. Directly: requests under /workspaces/<A>/... -> "not found".
+ * 1. Directly: requests under /workspaces/<A>/... -> "not found" (every
+ *    workspace route, including transfer, leave, delete and export).
  * 2. Through their own workspace: /workspaces/<B>/... with A's task,
  *    project, comment, membership or invitation ids -> "not found".
  * 3. By linking A's data into B: a task in B under A's project or assigned
@@ -276,6 +277,10 @@ describeWithInfra('Tenant isolation between workspaces', () => {
       ['post', `${base}/risk-model/train`],
       ['post', `${base}/risk-model/rollback`],
       ['post', `${base}/imports/tasks`],
+      ['post', `${base}/members/${a.membershipId}/transfer-ownership`],
+      ['post', `${base}/leave`],
+      ['get', `${base}/exports/tasks`],
+      ['delete', base, { confirmName: 'Org a' }],
     ];
     for (const [method, path, body] of attempts) {
       const req = (
@@ -313,6 +318,8 @@ describeWithInfra('Tenant isolation between workspaces', () => {
       ['delete', `${base}/members/${a.membershipId}`],
       ['delete', `${base}/invitations/${a.invitationId}`],
       ['post', `${base}/invitations/${a.invitationId}/resend`],
+      // A's owner made owner of B through B's own address.
+      ['post', `${base}/members/${a.membershipId}/transfer-ownership`],
     ];
     for (const [method, path, body] of attempts) {
       const req = (
@@ -327,6 +334,14 @@ describeWithInfra('Tenant isolation between workspaces', () => {
         status: 404,
       });
     }
+
+    // Exporting B's tasks filtered by A's project returns none of A's tasks.
+    const exported = await http()
+      .get(`${base}/exports/tasks`)
+      .query({ projectId: a.projectId })
+      .set(as(b))
+      .expect(200);
+    expect(exported.text).not.toContain('Secret task a');
 
     // Filtering B's tasks by A's project returns nothing.
     const filtered = await http()

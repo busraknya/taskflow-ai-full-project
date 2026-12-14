@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { AuthService } from '../auth/auth.service';
+import { deleteAccount } from './account-deletion';
 
 @Injectable()
 export class UsersService {
@@ -115,5 +116,21 @@ export class UsersService {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
     };
+  }
+
+  /** Deletes the signed-in account after the password is confirmed. */
+  async deleteAccount(userId: string, password: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.deletedAt) {
+      throw new UnauthorizedException('User not found.');
+    }
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
+      throw new UnauthorizedException({
+        code: 'INVALID_CURRENT_PASSWORD',
+        message: 'The password is not correct.',
+      });
+    }
+    await deleteAccount(this.prisma, userId);
+    return { message: 'Your account was deleted.' };
   }
 }

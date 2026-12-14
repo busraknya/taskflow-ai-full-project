@@ -18,10 +18,15 @@ Upgrade steps for each version, if any, are written under that version.
 - Activity log for workspace changes.
 - CSV import of existing tasks and their history, with a preview before anything is saved.
 - Deleting a project also deletes its tasks. Removing a member unassigns their open tasks (recorded in the task history).
+- Transfer ownership to another member, leave a workspace, and delete a workspace (the owner types its name to confirm).
+- Delete your own account from the account settings (or `npm run user:delete` for the server administrator): personal data is removed, comments stay as "Deleted user".
+- Export tasks as CSV, in the same columns the import reads.
+- Task assignment emails link to the task.
 - Profile, project and workspace settings, including the workspace time zone.
 
 ### Operations
 - `npm run db:check`: ten read-only SQL data-quality checks (workspace boundaries, task history consistency, timestamps, risk predictions, invitations, owners).
+- Container logs rotate (3 × 10 MB per service). Branded "page not found" and error pages.
 
 ### Delay risk (machine learning)
 - Early warnings from the first day (for example "not started 48 hours after creation", "unassigned", "no updates for 7 days").
@@ -35,6 +40,7 @@ Upgrade steps for each version, if any, are written under that version.
 - The first account on a new server needs the setup code (`SETUP_CODE` in `.env`), so nobody who finds a fresh install can take it over.
 - Secure sessions: HttpOnly refresh cookie on the web, encrypted token storage on Android, instant sign-out of all sessions on password change.
 - Rate limits and failed-login limits, security headers (Helmet/CSP), required strong secrets in production.
+- New passwords are limited to 72 bytes (bcrypt's limit), so a longer password is refused instead of silently cut; names, emails and workspace names have length limits.
 
 ### Apps
 - Web app (Next.js) with light and dark themes.

@@ -1,5 +1,14 @@
+# Container logs rotate (3 files of 10 MB per service), so a long-running
+# server cannot fill its disk with logs.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
+    logging: *default-logging
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-taskflow}
@@ -17,6 +26,7 @@ services:
   # Valkey: open-source (BSD-3-Clause), Redis-compatible. The service and the
   # REDIS_* variables keep their names, so existing .env files still work.
   redis:
+    logging: *default-logging
     image: valkey/valkey:8.1-alpine
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
@@ -37,6 +47,7 @@ services:
     restart: unless-stopped
 
   ml-service:
+    logging: *default-logging
     build:
       context: ./ml-service
       dockerfile: Dockerfile
@@ -57,6 +68,7 @@ services:
       - ALL
 
   migrate:
+    logging: *default-logging
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -73,6 +85,7 @@ services:
       - ALL
 
   backend:
+    logging: *default-logging
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -141,6 +154,7 @@ services:
       - ALL
 
   frontend:
+    logging: *default-logging
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -170,6 +184,7 @@ services:
   # Requires TASKFLOW_DOMAIN and the matching URLs in .env (see README,
   # "Production deployment").
   proxy:
+    logging: *default-logging
     image: caddy:2.10.2-alpine
     profiles: ["proxy"]
     environment:
@@ -201,6 +216,7 @@ services:
   # Start with: docker compose --profile dev-mail up -d
   # and set SMTP_HOST=mailpit, SMTP_PORT=1025, SMTP_FROM=noreply@taskflow.local
   mailpit:
+    logging: *default-logging
     image: axllent/mailpit:v1.34.0
     profiles: ["dev-mail"]
     ports:

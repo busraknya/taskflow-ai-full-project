@@ -12,8 +12,13 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Field, Input, Select } from '@/components/ui/Field';
 import { useFeedback } from '@/components/ui/Feedback';
 import { TaskImport } from '@/components/settings/TaskImport';
+import { TaskExport } from '@/components/settings/TaskExport';
+import { LeaveOrDeleteWorkspace } from '@/components/settings/LeaveOrDeleteWorkspace';
 
-/** Owners and admins rename the workspace, set its time zone and import tasks. */
+/**
+ * Owners and admins rename the workspace, set its time zone and import tasks.
+ * Everyone can export tasks and leave; only the owner can delete the workspace.
+ */
 export default function WorkspaceSettingsPage() {
   const { workspace, canManage, reload } = useWorkspace();
   const router = useRouter();
@@ -26,14 +31,6 @@ export default function WorkspaceSettingsPage() {
     const all = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
     return all.includes(timezone) ? all : [timezone, ...all];
   }, [timezone]);
-
-  if (!canManage) {
-    return (
-      <div className="px-4 py-10 sm:px-6">
-        <EmptyState title="Only owners and admins can change workspace settings" />
-      </div>
-    );
-  }
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,7 +52,9 @@ export default function WorkspaceSettingsPage() {
     <>
       <PageHeader title="Settings" description={`General settings for ${workspace.name}.`} />
       <div className="flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6">
-        <form onSubmit={save} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5">
+        {!canManage && <EmptyState title="Only owners and admins can change workspace settings" />}
+        {canManage && (
+          <form onSubmit={save} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5">
           <Alert message={error} />
           <Field label="Workspace name">
             {(props) => <Input {...props} required minLength={2} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}
@@ -79,8 +78,11 @@ export default function WorkspaceSettingsPage() {
               Save changes
             </Button>
           </div>
-        </form>
-        <TaskImport workspaceId={workspace.id} />
+          </form>
+        )}
+        {canManage && <TaskImport workspaceId={workspace.id} />}
+        <TaskExport workspaceId={workspace.id} />
+        <LeaveOrDeleteWorkspace workspace={workspace} />
       </div>
     </>
   );

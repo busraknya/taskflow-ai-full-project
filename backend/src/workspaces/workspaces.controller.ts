@@ -20,6 +20,7 @@ import { CreateWorkspaceDto } from './dto/create-workspace.dto';
 import { InviteMemberDto } from './dto/invite-member.dto';
 import { UpdateMemberRoleDto } from './dto/update-member-role.dto';
 import { UpdateWorkspaceSettingsDto } from './dto/update-workspace-settings.dto';
+import { DeleteWorkspaceDto } from './dto/delete-workspace.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { WorkspaceMemberGuard } from './guards/workspace-member.guard';
 import { PaginationQueryDto } from '../common/pagination/pagination';
@@ -143,6 +144,43 @@ export class WorkspacesController {
       req.user.id,
       membershipId,
       dto.role,
+    );
+  }
+
+  @Post(':workspaceId/members/:membershipId/transfer-ownership')
+  @UseGuards(WorkspaceMemberGuard)
+  async transferOwnership(
+    @Param('workspaceId') workspaceId: string,
+    @Param('membershipId') membershipId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.workspacesService.transferOwnership(
+      workspaceId,
+      req.user.id,
+      membershipId,
+    );
+  }
+
+  @Post(':workspaceId/leave')
+  @UseGuards(WorkspaceMemberGuard)
+  async leave(
+    @Param('workspaceId') workspaceId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.workspacesService.leave(workspaceId, req.user.id);
+  }
+
+  @Delete(':workspaceId')
+  @UseGuards(WorkspaceMemberGuard)
+  async deleteWorkspace(
+    @Param('workspaceId') workspaceId: string,
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: DeleteWorkspaceDto,
+  ) {
+    return this.workspacesService.deleteWorkspace(
+      workspaceId,
+      req.user.id,
+      dto.confirmName,
     );
   }
 

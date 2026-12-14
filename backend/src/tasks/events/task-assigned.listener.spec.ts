@@ -41,7 +41,11 @@ describe('TaskAssignedListener logging', () => {
       email: EMAIL,
       fullName: 'Assignee Name',
     });
-    prisma.task.findUnique.mockResolvedValue({ id: 'task-1', title: 'Ship' });
+    prisma.task.findUnique.mockResolvedValue({
+      id: 'task-1',
+      title: 'Ship',
+      project: { workspace: { slug: 'team' } },
+    });
     prisma.notificationPreference.findUnique.mockResolvedValue(null);
     queue.add.mockResolvedValue({});
     infoLog = jest
@@ -66,6 +70,11 @@ describe('TaskAssignedListener logging', () => {
 
     expect(queue.add).toHaveBeenCalledTimes(1);
     expect(logged()).toBe('Task-assigned email enqueued for user user-1.');
+    const [, job] = queue.add.mock.calls[0] as [
+      string,
+      { templateData: { taskUrl: string } },
+    ];
+    expect(job.templateData.taskUrl).toMatch(/\/w\/team\?task=task-1$/);
   });
 
   it('logs the user id, not the e-mail address, when email is disabled', async () => {

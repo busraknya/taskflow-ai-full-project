@@ -8,10 +8,15 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field, Input } from '@/components/ui/Field';
 
+/** Same limits as the API: name 100 characters, URL 60. */
+const NAME_MAX = 100;
+const SLUG_MAX = 60;
+
 const toSlug = (value: string) =>
   value
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, SLUG_MAX)
     .replace(/(^-|-$)/g, '');
 
 interface CreateWorkspaceModalProps {
@@ -74,6 +79,7 @@ export function CreateWorkspaceModal({ open, onClose, onCreated }: CreateWorkspa
               {...props}
               data-autofocus
               required
+              maxLength={NAME_MAX}
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
@@ -90,6 +96,7 @@ export function CreateWorkspaceModal({ open, onClose, onCreated }: CreateWorkspa
               <Input
                 {...props}
                 required
+                maxLength={SLUG_MAX}
                 pattern="[a-z0-9]+(-[a-z0-9]+)*"
                 value={slug}
                 onChange={(e) => {

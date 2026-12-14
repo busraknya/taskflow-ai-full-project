@@ -19,6 +19,8 @@ type TaskAssignedTemplateData = {
   fullName: string;
   taskTitle: string;
   taskId: string;
+  /** Opens the task on its board; absent in jobs queued before it existed. */
+  taskUrl?: string;
 };
 
 type WorkspaceInvitationTemplateData = {
@@ -110,8 +112,19 @@ export class EmailProcessor extends WorkerHost {
         `<p>This invitation expires on ${escapeHtml(expiresAt)}. If you did not expect it, you can ignore this email.</p>`,
       ].join('');
     } else {
-      text = `Hello ${templateData.fullName},\n\nYou have been assigned to task: ${templateData.taskTitle}`;
-      html = `<p>Hello <b>${escapeHtml(templateData.fullName)}</b>,</p><p>You have been assigned to task: <b>${escapeHtml(templateData.taskTitle)}</b></p>`;
+      const taskUrl = safeHttpUrl(templateData.taskUrl);
+      text = [
+        `Hello ${templateData.fullName},`,
+        `You have been assigned to task: ${templateData.taskTitle}`,
+        ...(taskUrl ? [`Open it: ${taskUrl}`] : []),
+      ].join('\n\n');
+      html = [
+        `<p>Hello <b>${escapeHtml(templateData.fullName)}</b>,</p>`,
+        `<p>You have been assigned to task: <b>${escapeHtml(templateData.taskTitle)}</b></p>`,
+        ...(taskUrl
+          ? [`<p><a href="${escapeHtml(taskUrl)}">Open the task</a></p>`]
+          : []),
+      ].join('');
     }
 
     try {

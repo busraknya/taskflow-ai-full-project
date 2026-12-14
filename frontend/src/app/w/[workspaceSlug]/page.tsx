@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { FolderPlus, Plus, Search, Settings2, Sparkles, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { getErrorMessage, type ApiErrorBody } from '@/lib/errors';
@@ -69,7 +70,9 @@ export default function BoardPage() {
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [riskModalOpen, setRiskModalOpen] = useState(false);
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  // ?task=<id> opens that task, for example from an assignment email.
+  const searchParams = useSearchParams();
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(() => searchParams.get('task'));
 
   // Ignores responses for a project the user has already switched away from.
   const boardRequest = useRef(0);

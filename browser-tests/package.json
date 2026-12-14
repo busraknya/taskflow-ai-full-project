@@ -1,0 +1,11 @@
+{
+  "name": "taskflow-browser-tests",
+  "private": true,
+  "description": "Browser tests of the main user flows against a running TaskFlow stack.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

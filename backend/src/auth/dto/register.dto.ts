@@ -2,21 +2,22 @@ import {
   IsEmail,
   IsOptional,
   IsString,
-  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { IsNewPassword } from '../../common/validation/password';
 
 export class RegisterDto {
   @IsEmail({}, { message: 'Please enter a valid e-mail address.' })
+  @MaxLength(254)
   email!: string;
 
-  @IsString()
-  @MinLength(8, { message: 'The password must be at least 8 characters long.' })
-  @Matches(/\d/, { message: 'The password must contain at least one digit.' })
+  @IsNewPassword()
   password!: string;
 
   @IsString()
+  @MinLength(1, { message: 'Please enter your name.' })
+  @MaxLength(100)
   fullName!: string;
 
   /** From an invitation link; lets invited people sign up when REGISTRATION_MODE=invite. */

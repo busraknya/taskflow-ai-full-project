@@ -26,7 +26,7 @@ const errorBody = (err: unknown) => (err as { response?: { data?: ApiErrorBody }
 const memberName = (m: Member) => m.user.fullName ?? m.user.email;
 
 export default function MembersPage() {
-  const { workspace, canManage } = useWorkspace();
+  const { workspace, canManage, reload } = useWorkspace();
   const currentUserId = useAuthStore((state) => state.user?.id ?? null);
   const { toast, confirm } = useFeedback();
   const [members, setMembers] = useState<Member[] | null>(null);
@@ -112,10 +112,29 @@ export default function MembersPage() {
     }
   };
 
+  const makeOwner = async (member: Member) => {
+    const ok = await confirm({
+      title: `Make ${memberName(member)} the owner?`,
+      description: 'They get full control of this workspace, including deleting it. You become an admin.',
+      confirmLabel: 'Transfer ownership',
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api.post(`${base}/members/${member.id}/transfer-ownership`);
+      toast(`${memberName(member)} is now the owner.`);
+      // Your own role changed: reload what you can see and do.
+      await reload();
+      void loadMembers();
+    } catch (err) {
+      toast(getErrorMessage(errorBody(err)), 'error');
+    }
+  };
+
   const remove = async (member: Member) => {
     const ok = await confirm({
       title: `Remove ${memberName(member)}?`,
-      description: 'They lose access to this workspace. Their tasks and comments stay.',
+      description: 'They lose access to this workspace. Their open tasks become unassigned; their comments stay.',
       confirmLabel: 'Remove member',
       destructive: true,
     });
@@ -147,6 +166,7 @@ export default function MembersPage() {
             currentRole={workspace.role}
             onRoleChange={changeRole}
             onRemove={remove}
+            onMakeOwner={makeOwner}
           />
         )}
       </div>

@@ -25,8 +25,35 @@ export function pendingInvitation(): string | null {
 export function clearPendingInvitation(): void {
   try {
     sessionStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(ACCEPT_KEY);
   } catch {
     // ignore
+  }
+}
+
+/**
+ * Set when the person clicks "Accept invitation" before signing in, so the
+ * invitation page can accept it by itself once they are back, signed in,
+ * instead of asking them to click again.
+ */
+const ACCEPT_KEY = 'taskflow.acceptRequested';
+
+export function markAcceptRequested(token: string): void {
+  try {
+    sessionStorage.setItem(ACCEPT_KEY, token);
+  } catch {
+    // Without storage the person simply clicks once more.
+  }
+}
+
+/** True once for the token the person asked to accept; the request is then forgotten. */
+export function takeAcceptRequest(token: string): boolean {
+  try {
+    const requested = sessionStorage.getItem(ACCEPT_KEY) === token;
+    sessionStorage.removeItem(ACCEPT_KEY);
+    return requested;
+  } catch {
+    return false;
   }
 }
 

@@ -1,11 +1,12 @@
 import {
+  BadRequestException,
   Injectable,
   ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { toEventRows } from '../task-events/task-history';
+import { unassignOpenTasks } from './membership-cleanup';
 import { CreateWorkspaceDto } from './dto/create-workspace.dto';
 import { UpdateWorkspaceSettingsDto } from './dto/update-workspace-settings.dto';
 import { WorkspaceRole, MembershipStatus } from '@prisma/client';
@@ -344,37 +345,132 @@ export class WorkspacesService {
     // Open work assigned to the removed person becomes unassigned, recorded as
     // ASSIGNEE_CHANGED so the task history (and the risk model) stays exact.
     return this.prisma.$transaction(async (tx) => {
-      const userId = targetMembership.userId;
-      const tasks = await tx.task.findMany({
-        where: { workspaceId, assigneeId: userId, deletedAt: null },
-        select: { id: true },
-      });
-      if (tasks.length > 0) {
-        const ids = tasks.map((t) => t.id);
-        await tx.task.updateMany({
-          where: { id: { in: ids }, assigneeId: userId },
-          data: { assigneeId: null, version: { increment: 1 } },
-        });
-        const occurredAt = new Date();
-        await tx.taskEvent.createMany({
-          data: ids.flatMap((taskId) =>
-            toEventRows(
-              [
-                {
-                  type: 'ASSIGNEE_CHANGED',
-                  oldValue: { assigneeId: userId },
-                  newValue: { assigneeId: null },
-                },
-              ],
-              { workspaceId, taskId, actorId: actorUserId, occurredAt },
-            ),
-          ),
-        });
-      }
+      await unassignOpenTasks(
+        tx,
+        workspaceId,
+        targetMembership.userId,
+        actorUserId,
+      );
       return tx.workspaceMembership.delete({
         where: { id: targetMembershipId },
       });
     });
+  }
+
+  /**
+   * The owner hands ownership to another active member and becomes an admin,
+   * so a team is never stuck when its owner leaves.
+   */
+  async transferOwnership(
+    workspaceId: string,
+    actorUserId: string,
+    targetMembershipId: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const actor = await tx.workspaceMembership.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId: actorUserId } },
+      });
+      if (
+        !actor ||
+        actor.role !== WorkspaceRole.OWNER ||
+        actor.status !== MembershipStatus.ACTIVE
+      ) {
+        throw new ForbiddenException('Only the owner can transfer ownership.');
+      }
+      const target = await tx.workspaceMembership.findUnique({
+        where: { id: targetMembershipId },
+      });
+      if (!target || target.workspaceId !== workspaceId) {
+        throw new NotFoundException('Membership not found.');
+      }
+      if (target.id === actor.id) {
+        throw new BadRequestException({
+          code: 'OWNERSHIP_TRANSFER_TO_SELF',
+          message: 'Choose another member to become the owner.',
+        });
+      }
+      if (target.status !== MembershipStatus.ACTIVE) {
+        throw new ConflictException({
+          code: 'MEMBER_NOT_ACTIVE',
+          message: 'Only an active member can become the owner.',
+        });
+      }
+      await tx.workspaceMembership.update({
+        where: { id: target.id },
+        data: { role: WorkspaceRole.OWNER },
+      });
+      await tx.workspaceMembership.update({
+        where: { id: actor.id },
+        data: { role: WorkspaceRole.ADMIN },
+      });
+      return { ownerMembershipId: target.id, previousOwnerRole: 'ADMIN' };
+    });
+  }
+
+  /** A member leaves on their own. The last owner must hand over or delete first. */
+  async leave(workspaceId: string, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const membership = await tx.workspaceMembership.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId } },
+      });
+      if (!membership) throw new NotFoundException('Workspace not found.');
+      if (membership.role === WorkspaceRole.OWNER) {
+        const owners = await tx.workspaceMembership.count({
+          where: {
+            workspaceId,
+            role: WorkspaceRole.OWNER,
+            status: MembershipStatus.ACTIVE,
+          },
+        });
+        if (owners <= 1) {
+          throw new ConflictException({
+            code: 'LAST_OWNER_PROTECTION',
+            message:
+              'You are the only owner. Transfer ownership to another member, or delete the workspace, before you leave.',
+          });
+        }
+      }
+      await unassignOpenTasks(tx, workspaceId, userId, userId);
+      await tx.workspaceMembership.delete({ where: { id: membership.id } });
+      return { left: true };
+    });
+  }
+
+  /**
+   * Deletes the workspace and everything in it: tasks (with their comments,
+   * history and predictions), projects, members, invitations and the activity
+   * log. The workspace's trained models are removed by the nightly model
+   * cleanup, which keeps only existing workspaces. The owner confirms by
+   * typing the workspace name.
+   */
+  async deleteWorkspace(
+    workspaceId: string,
+    actorUserId: string,
+    confirmName: string,
+  ) {
+    const actor = await this.prisma.workspaceMembership.findUnique({
+      where: { workspaceId_userId: { workspaceId, userId: actorUserId } },
+      include: { workspace: { select: { name: true } } },
+    });
+    if (!actor || actor.role !== WorkspaceRole.OWNER) {
+      throw new ForbiddenException('Only the owner can delete the workspace.');
+    }
+    if (confirmName.trim() !== actor.workspace.name.trim()) {
+      throw new BadRequestException({
+        code: 'WORKSPACE_NAME_MISMATCH',
+        message: 'Type the workspace name exactly to confirm.',
+      });
+    }
+    await this.prisma.$transaction(
+      async (tx) => {
+        // Tasks first: a project cannot be deleted while tasks point to it.
+        await tx.task.deleteMany({ where: { workspaceId } });
+        await tx.project.deleteMany({ where: { workspaceId } });
+        await tx.workspace.delete({ where: { id: workspaceId } });
+      },
+      { timeout: 120_000 },
+    );
+    return { deleted: true };
   }
 
   /** Newest first; keyset page ordered by (createdAt, id) descending. */

@@ -149,6 +149,39 @@ describe('EmailProcessor HTML escaping', () => {
     );
   });
 
+  it('links the assignment email to the task, and only with a safe URL', async () => {
+    const withLink = await render({
+      recipient: 'assignee@example.com',
+      subject: 'New Task Assigned: Ship',
+      templateData: {
+        fullName: 'Grace',
+        taskTitle: 'Ship',
+        taskId: 'task-1',
+        taskUrl: 'https://app.example.com/w/team?task=task-1',
+      },
+    });
+    expect(withLink.html).toContain(
+      '<a href="https://app.example.com/w/team?task=task-1">Open the task</a>',
+    );
+    expect(withLink.text).toContain(
+      'Open it: https://app.example.com/w/team?task=task-1',
+    );
+
+    sendMail.mockClear();
+    const unsafe = await render({
+      recipient: 'assignee@example.com',
+      subject: 'New Task Assigned: Ship',
+      templateData: {
+        fullName: 'Grace',
+        taskTitle: 'Ship',
+        taskId: 'task-1',
+        taskUrl: 'javascript:alert(1)',
+      },
+    });
+    expect(unsafe.html).not.toMatch(/<a\s/);
+    expect(unsafe.text).not.toContain('javascript:');
+  });
+
   it('removes CR/LF from user-controlled subjects', async () => {
     const mail = await render({
       recipient: 'member@example.com',
