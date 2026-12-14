@@ -1,10 +1,13 @@
+# The buyer ZIP ships this file as docs/examples/github-ci.yml (tools/package.sh).
+# To run it on GitHub, copy it to .github/workflows/ci.yml in your repository:
+# every push to main and every pull request is then built and tested.
 name: TaskFlow CI
 
 on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, fix/go-live-blockers]
+    branches: [main]
 
 permissions:
   contents: read

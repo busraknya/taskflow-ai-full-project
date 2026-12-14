@@ -439,7 +439,7 @@ The Android project is under `android/`. Debug builds use the development API co
 
 ## Development and verification
 
-The GitHub Actions workflow runs backend tests/type-check/build, frontend lint/type-check/build, ML tests and dependency audit, Android unit/instrumented tests and debug build, and a Docker Compose startup/health-check smoke test followed by browser tests.
+An example GitHub Actions workflow is included as `docs/examples/github-ci.yml`; copy it to `.github/workflows/ci.yml` in your own repository to use it. It runs backend tests/type-check/build, frontend lint/type-check/build, ML tests and dependency audit, Android unit/instrumented tests and debug build, and a Docker Compose startup/health-check smoke test followed by browser tests.
 
 **Browser tests** (`browser-tests/`, Playwright, Chromium) drive the main flows on a running stack with an empty database: first account with the setup code, workspace/project/task and moving a task, an invitation followed from its email (sign-up from the sign-in page, then joining without a second click), a read-only viewer, a password reset from its email, sign-out, CSV export, handing over ownership and leaving, deleting an account, deleting a workspace, and the not-found page. Emails are read from Mailpit. To run them locally:
 
