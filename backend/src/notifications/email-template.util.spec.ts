@@ -12,7 +12,7 @@ describe('escapeHtml', () => {
   });
 
   it('leaves plain text unchanged', () => {
-    expect(escapeHtml('Task assigned to Busra')).toBe('Task assigned to Busra');
+    expect(escapeHtml('Task assigned to Ann')).toBe('Task assigned to Ann');
   });
 
   it('neutralizes tags with event-handler attributes', () => {
