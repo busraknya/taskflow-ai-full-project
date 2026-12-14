@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 interface InviteLinkNoticeProps {
   email: string;
   acceptUrl: string;
-  emailDelivery: 'queued' | 'disabled';
+  emailDelivery: 'queued' | 'failing' | 'disabled';
   onClose: () => void;
 }
 
@@ -31,7 +31,9 @@ export function InviteLinkNotice({ email, acceptUrl, emailDelivery, onClose }: I
       <p className="text-sm text-fg">
         {emailDelivery === 'queued'
           ? `An invitation email is on its way to ${email}. You can also send them this link yourself.`
-          : `Email is not set up on this server, so no email was sent. Send this link to ${email}.`}
+          : emailDelivery === 'failing'
+            ? `Email is set up on this server but is not working right now, so the email may not arrive. Send this link to ${email} yourself.`
+            : `Email is not set up on this server, so no email was sent. Send this link to ${email}.`}
       </p>
       <div className="flex gap-2">
         <label htmlFor="invite-link" className="sr-only">

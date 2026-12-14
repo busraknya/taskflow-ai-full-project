@@ -1,6 +1,11 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { describeError } from '../common/logging/log-sanitizer';
-import { createMailTransport, warnEmailDisabledOnce } from './mail-transport';
+import {
+  createMailTransport,
+  recordSmtpResult,
+  smtpSettingsProblem,
+  warnEmailDisabledOnce,
+} from './mail-transport';
 
 /**
  * Reports the email configuration at startup: disabled, reachable, or
@@ -19,11 +24,17 @@ export class MailConfigCheck implements OnApplicationBootstrap {
     }
     transport
       .verify()
-      .then(() => this.logger.log('SMTP connection verified.'))
-      .catch((error: unknown) =>
+      .then(() => {
+        recordSmtpResult('ok');
+        this.logger.log('SMTP connection verified.');
+      })
+      .catch((error: unknown) => {
+        recordSmtpResult(error);
+        const problem = smtpSettingsProblem(error);
         this.logger.error(
-          `SMTP is configured but the connection check failed: ${describeError(error).summary}`,
-        ),
-      );
+          `SMTP is configured but the connection check failed: ${describeError(error).summary}` +
+            (problem ? `: ${problem}` : ''),
+        );
+      });
   }
 }

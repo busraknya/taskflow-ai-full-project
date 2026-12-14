@@ -286,6 +286,6 @@ Copy the `SETUP_CODE` value from `.env` exactly. If you added or changed it afte
 This is the default (`REGISTRATION_MODE=invite`). Invite the person from the **Members** page and send them the link. To let anyone sign up, set `REGISTRATION_MODE=open` in `.env` and apply it (section 5).
 
 **Emails are not sent**
-See section 6 and check `docker compose logs backend | grep -i smtp`.
+See section 6 and check `docker compose logs backend | grep -i smtp`. The log says what to fix, for example a wrong username or password, or a host or port that cannot be reached. With Gmail, use an app password, not your normal password. While email is not working, the Members page says so and shows the invitation link to send yourself.
 
 When asking for support, include the output of `docker compose ps`, `docker compose exec backend npm run db:check` and the relevant logs. Remove any passwords or secrets first.

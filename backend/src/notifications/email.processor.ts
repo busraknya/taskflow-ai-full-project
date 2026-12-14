@@ -7,7 +7,12 @@ import {
   sanitizeHeaderText,
 } from './email-template.util';
 import { describeError, maskEmail } from '../common/logging/log-sanitizer';
-import { createMailTransport, warnEmailDisabledOnce } from './mail-transport';
+import {
+  createMailTransport,
+  recordSmtpResult,
+  smtpSettingsProblem,
+  warnEmailDisabledOnce,
+} from './mail-transport';
 
 type TaskAssignedTemplateData = {
   type?: 'task-assigned';
@@ -118,13 +123,17 @@ export class EmailProcessor extends WorkerHost {
         text,
         html,
       });
+      recordSmtpResult('ok');
       this.logger.log(`Email sent to ${maskEmail(recipient)}.`);
       return { sent: true };
     } catch (error) {
       // SMTP replies can echo the recipient; describeError masks addresses.
+      recordSmtpResult(error);
       const { summary, stack } = describeError(error);
+      const problem = smtpSettingsProblem(error);
       this.logger.error(
-        `Failed to send email to ${maskEmail(recipient)}: ${summary}`,
+        `Failed to send email to ${maskEmail(recipient)}: ${summary}` +
+          (problem ? `: ${problem}` : ''),
         stack,
       );
       throw error;

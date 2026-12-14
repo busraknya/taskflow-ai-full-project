@@ -14,7 +14,7 @@ Upgrade steps for each version, if any, are written under that version.
 - Workspaces with roles (Owner, Admin, Member, Viewer). Each workspace's data is kept separate.
 - Projects and Kanban board with status columns, search, filters (assignee, priority) and "Load more" paging.
 - Tasks with priority, assignee, due date, comments, editing and deletion.
-- Email invitations with resend and revoke. Only the invited email address can accept.
+- Email invitations with resend and revoke. Only the invited email address can accept. If email is not working, the inviter is told so and gets the link to share; invited people without an account can sign up from the sign-in page.
 - Activity log for workspace changes.
 - CSV import of existing tasks and their history, with a preview before anything is saved.
 - Deleting a project also deletes its tasks. Removing a member unassigns their open tasks (recorded in the task history).

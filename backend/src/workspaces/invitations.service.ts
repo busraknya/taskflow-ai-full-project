@@ -9,7 +9,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { MembershipStatus, Prisma, WorkspaceRole } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
 import { AuditService } from '../common/audit/audit.service';
-import { isEmailDeliveryEnabled } from '../notifications/mail-transport';
+import { emailDeliveryStatus } from '../notifications/mail-transport';
 import { PrismaService } from '../prisma/prisma.service';
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -216,7 +216,7 @@ export class InvitationsService {
       role,
       invitationExpiresAt: expiresAt,
       acceptUrl,
-      emailDelivery: isEmailDeliveryEnabled() ? 'queued' : 'disabled',
+      emailDelivery: emailDeliveryStatus(),
     };
   }
 
@@ -297,7 +297,7 @@ export class InvitationsService {
       invitationId,
       invitationExpiresAt: expiresAt,
       acceptUrl,
-      emailDelivery: isEmailDeliveryEnabled() ? 'queued' : 'disabled',
+      emailDelivery: emailDeliveryStatus(),
     };
   }
 

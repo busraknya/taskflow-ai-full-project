@@ -11,6 +11,10 @@ import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { AuditService } from '../common/audit/audit.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { InvitationsService } from './invitations.service';
+import {
+  recordSmtpResult,
+  resetEmailWarningForTests,
+} from '../notifications/mail-transport';
 
 const sha = (t: string) => createHash('sha256').update(t).digest('hex');
 const future = () => new Date(Date.now() + 86_400_000);
@@ -117,6 +121,24 @@ describe('InvitationsService', () => {
         'MEMBER',
       );
       expect(result.emailDelivery).toBe('queued');
+    });
+
+    it('reports failing delivery after the SMTP server refused the settings', async () => {
+      process.env.SMTP_HOST = 'smtp.example.com';
+      recordSmtpResult(Object.assign(new Error('auth'), { code: 'EAUTH' }));
+      try {
+        const result = await service.create(
+          'ws',
+          'owner',
+          'a@example.com',
+          'MEMBER',
+        );
+        expect(result.emailDelivery).toBe('failing');
+        // The link is still returned, so the inviter can share it.
+        expect(result.acceptUrl).toBeTruthy();
+      } finally {
+        resetEmailWarningForTests();
+      }
     });
 
     it('does not look up accounts: the response is the same for any address', async () => {
