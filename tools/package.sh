@@ -44,6 +44,13 @@ mkdir -p dist
 rm -f "$out"
 git archive --format=zip --prefix="$name/" -o "$out" "$ref"
 
+# .github/ is not shipped, but buyers get the CI workflow as an example to copy.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/$name/docs/examples"
+git show "$ref:.github/workflows/ci.yml" > "$tmp/$name/docs/examples/github-ci.yml"
+(cd "$tmp" && zip -q "$OLDPWD/$out" "$name/docs/examples/github-ci.yml")
+
 # Check the result.
 files=$(unzip -Z1 "$out")
 
@@ -74,7 +81,7 @@ $extra_docs"
 fi
 
 for required in LICENSE README.md CHANGELOG.md THIRD_PARTY_NOTICES.md docs/INSTALL.md \
-  .env.example docker-compose.yml deploy/Caddyfile android/gradlew; do
+  .env.example docker-compose.yml deploy/Caddyfile android/gradlew docs/examples/github-ci.yml; do
   printf '%s\n' "$files" | grep -qx "$name/$required" || { rm -f "$out"; fail "missing from ZIP: $required"; }
 done
 
