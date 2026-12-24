@@ -70,8 +70,8 @@ resets every night.
 - CSV import of existing tasks, with a preview before anything is saved.
 
 **Delay risk (machine learning)**
-- Early warnings from the first day, for example "unassigned", "not started 48
-  hours after creation" or "no updates for 7 days".
+- Early warnings from the first day, for example "due in 2 days and not started
+  yet", "due soon and nobody is assigned" or "no updates for 7 days".
 - Each workspace trains its own model once it has enough history, and
   retrains as the data grows.
 - A new model goes live only if it beats simple baselines on that workspace's
