@@ -29,7 +29,7 @@ Upgrade steps for each version, if any, are written under that version.
 - Container logs rotate (3 × 10 MB per service). Branded "page not found" and error pages.
 
 ### Delay risk (machine learning)
-- Early warnings from the first day (for example "not started 48 hours after creation", "unassigned", "no updates for 7 days").
+- Early warnings from the first day (for example "due in 2 days and not started yet", "due soon and nobody is assigned", "no updates for 7 days").
 - A delay-risk model per workspace that trains itself on that workspace's own history once there is enough data, and retrains as the data grows. A new model goes live only if it beats simple baselines; otherwise no prediction is shown.
 - The main reasons behind each prediction are shown next to it.
 - Optional, clearly labelled "Demo data" workspace with a model trained on synthetic data, so you can see predictions right away.
