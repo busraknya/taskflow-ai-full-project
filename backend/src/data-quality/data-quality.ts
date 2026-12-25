@@ -24,6 +24,12 @@ export interface DataQualityResult {
   sample: Record<string, unknown>[];
 }
 
+/**
+ * Prisma's defaults (2 s to start, 5 s to finish) are too short for a busy
+ * small server or a large database, where the checks are needed most.
+ */
+const TRANSACTION_LIMITS = { maxWait: 60_000, timeout: 600_000 };
+
 export const DATA_QUALITY_DIR = resolve(process.cwd(), 'prisma/data-quality');
 
 export function loadChecks(dir = DATA_QUALITY_DIR): DataQualityCheck[] {
@@ -74,5 +80,5 @@ export async function runChecks(
       });
     }
     return results;
-  });
+  }, TRANSACTION_LIMITS);
 }
