@@ -16,10 +16,11 @@
  *
  * reset: for the public demo server only (DEMO_MODE=true). Deletes ALL data
  * and recreates the shared demo accounts with a fresh demo workspace. Run it
- * nightly from cron.
+ * nightly from cron. It is all or nothing: if it fails, the old data stays.
  */
 import { randomBytes, randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
+import type { Prisma } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { addDemoComments, demoActivity } from '../demo/demo-activity';
 import { DEMO_PROJECTS, generateDemoHistory } from '../demo/demo-history';
@@ -42,14 +43,24 @@ const PROJECTS = DEMO_PROJECTS.map((p) => p.name);
 
 type Role = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
 
+interface SeededIds {
+  workspaceId: string;
+  teammates: { id: string; email: string }[];
+}
+
 /**
  * Creates the demo workspace for `ownerId` and queues its model training.
- * `members` join with their role; MEMBERs also get synthetic tasks.
+ * `members` join with their role; MEMBERs also get synthetic tasks. The hooks
+ * run in the same transaction, before and after the workspace is written.
  */
 async function seedWorkspace(
   prisma: PrismaService,
   ownerId: string,
   members: { userId: string; role: Role }[] = [],
+  hooks: {
+    before?: (tx: Prisma.TransactionClient) => Promise<void>;
+    after?: (tx: Prisma.TransactionClient, ids: SeededIds) => Promise<void>;
+  } = {},
 ): Promise<string> {
   const tag = randomBytes(3).toString('hex');
   const now = new Date();
@@ -96,6 +107,7 @@ async function seedWorkspace(
 
   await prisma.$transaction(
     async (tx) => {
+      await hooks.before?.(tx);
       await tx.user.createMany({
         data: TEAMMATES.map((name, i) => ({
           id: teammateIds[i],
@@ -175,9 +187,13 @@ async function seedWorkspace(
           fallbackActorId: ownerId,
         }).map((entry) => ({ ...entry, workspaceId })),
       });
+      await hooks.after?.(tx, {
+        workspaceId,
+        teammates: teammateIds.map((id, i) => ({ id, email: plainEmails[i] })),
+      });
     },
     // Generous: a 1 GB server needs over two minutes for about 1,800 tasks.
-    { timeout: 600_000 },
+    { maxWait: 60_000, timeout: 600_000 },
   );
 
   // Train on the running backend's queue, exactly like a manual run.
@@ -241,33 +257,46 @@ async function reset(prisma: PrismaService, confirm: string): Promise<number> {
     console.error('Run it as: npm run demo:reset -- --yes');
     return 2;
   }
-  const tables = await prisma.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables
-    WHERE schemaname = current_schema() AND tablename <> '_prisma_migrations'`;
-  if (tables.length > 0) {
-    const list = tables
-      .map((t) => `"${t.tablename.replace(/"/g, '""')}"`)
-      .join(', ');
-    await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} CASCADE`);
-  }
-
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
-  const ids = DEMO_ACCOUNTS.map(() => randomUUID());
-  await prisma.user.createMany({
-    data: DEMO_ACCOUNTS.map(({ email, fullName }, i) => ({
-      id: ids[i],
-      email,
-      fullName,
-      passwordHash,
-    })),
-  });
+  const accounts = DEMO_ACCOUNTS.map((account) => ({
+    ...account,
+    id: randomUUID(),
+  }));
+  // The new data is written next to the old, which is deleted at the very end
+  // of the same transaction. Visitors keep a working demo meanwhile, and a
+  // reset that fails halfway changes nothing.
   await seedWorkspace(
     prisma,
-    ids[0],
-    DEMO_ACCOUNTS.slice(1).map(({ role }, i) => ({
-      userId: ids[i + 1],
-      role,
-    })),
+    accounts[0].id,
+    accounts.slice(1).map(({ id, role }) => ({ userId: id, role })),
+    {
+      before: async (tx) => {
+        await tx.user.createMany({
+          data: accounts.map(({ id, fullName }) => ({
+            id,
+            // Temporary: the old account still holds the real address.
+            email: `${id}@demo.taskflow.invalid`,
+            fullName,
+            passwordHash,
+          })),
+        });
+      },
+      after: async (tx, { workspaceId, teammates }) => {
+        const newUsers = [...accounts, ...teammates];
+        // Tasks and comments first: they block deleting projects and users.
+        // Everything else goes with its workspace or user (onDelete: Cascade).
+        const old = { workspaceId: { not: workspaceId } };
+        await tx.comment.deleteMany({ where: { task: old } });
+        await tx.task.deleteMany({ where: old });
+        await tx.workspace.deleteMany({ where: { id: { not: workspaceId } } });
+        await tx.user.deleteMany({
+          where: { id: { notIn: newUsers.map((u) => u.id) } },
+        });
+        for (const { id, email } of newUsers) {
+          await tx.user.update({ where: { id }, data: { email } });
+        }
+      },
+    },
   );
   console.log(
     `Demo reset done: ${DEMO_ACCOUNTS.map((a) => a.email).join(', ')}.`,
